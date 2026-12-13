@@ -15,6 +15,7 @@ export const NODE_HARNESS_ENDPOINTS = {
   workflowsLoad: 'workflows/load',
   workflowsSave: 'workflows/save',
   workflowsDelete: 'workflows/delete',
+  workflowsExportStandalone: 'workflows/export-standalone',
   runsStart: 'runs/start',
   runsStatus: 'runs/status',
   runsCancel: 'runs/cancel',
@@ -112,3 +113,13 @@ export const workspaceBrowseRequestSchema = z.object({
   dir: z.string().optional(),
   workspaceRoot: z.string().optional(),
 }).default({})
+
+export const workflowExportStandaloneRequestSchema = z.object({
+  workflow: workflowDocumentSchema,
+  outputDir: z.string().optional(),
+  defaultProvider: z.string().optional(),
+  defaultModel: z.string().optional(),
+  defaultBaseUrl: z.string().optional(),
+  includeAssets: z.boolean().optional(),
+  workspaceRoot: z.string().optional(),
+})

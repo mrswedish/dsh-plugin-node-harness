@@ -108,6 +108,7 @@ export function apply(ctx: ClientContext): void {
     loadRun: (workflowSlug, runId) => { void controller.loadRun(workflowSlug, runId) },
     loadCompareRun: (workflowSlug, runId) => { void controller.loadCompareRun(workflowSlug, runId) },
     clearCompareRun: () => { controller.clearCompareRun() },
+    exportStandalone: options => controller.exportStandalone(options),
     browseWorkspace: dir => controller.browseWorkspace(dir),
   })
 

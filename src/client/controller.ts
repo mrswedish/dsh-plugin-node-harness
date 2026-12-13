@@ -8,6 +8,7 @@ import type { ConnectionHandle } from '@deepseek-ai/dsh-client-connection/client
 import { createSnapshotStore, type SnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { NODE_HARNESS_CHANNEL, NODE_HARNESS_ENDPOINTS, workflowDocumentSchema } from '../protocol.ts'
 import type {
+  ExportStandaloneResult,
   LiveRunState,
   ModelCatalogOption,
   ModelRef,
@@ -496,6 +497,31 @@ export class NodeHarnessController {
     this.store.update((draft) => {
       draft.compareRun = null
     })
+  }
+
+  /** Export the active workflow into a standalone zero-dependency Node.js CLI + REST-API bundle. */
+  async exportStandalone(options: {
+    readonly outputDir?: string
+    readonly defaultProvider?: string
+    readonly defaultModel?: string
+    readonly defaultBaseUrl?: string
+    readonly includeAssets?: boolean
+  }): Promise<ExportStandaloneResult> {
+    const state = this.store.getSnapshot()
+    if (state.workflow === null) {
+      throw new Error('No workflow loaded to export.')
+    }
+    const workspaceRoot = state.workspaceRoot || this.readWorkspaceRoot()
+    const result = await this.rpcCall<ExportStandaloneResult>(
+      NODE_HARNESS_ENDPOINTS.workflowsExportStandalone,
+      {
+        workflow: state.workflow,
+        ...options,
+        ...(workspaceRoot ? { workspaceRoot } : {}),
+      },
+    )
+    this.flashNotice(`Exported standalone bundle to ${result.outputDir}/`)
+    return result
   }
 
   /** Browse directories and files strictly inside the active workspace. */

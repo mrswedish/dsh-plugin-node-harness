@@ -1627,3 +1627,37 @@
   white-space: pre-wrap;
   word-break: break-word;
 }
+
+/* Export Standalone Module Modal */
+.exportModal {
+  width: 620px;
+  max-width: 94vw;
+  max-height: 86vh;
+  overflow-y: auto;
+}
+
+.exportResultBody {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.exportCmdRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.exportCmdCode {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background-color: var(--dsw-alias-markdown-code-block);
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  color: var(--dsw-alias-label-primary);
+  font-size: 11px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  overflow-x: auto;
+  white-space: nowrap;
+}

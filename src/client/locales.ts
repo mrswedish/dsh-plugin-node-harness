@@ -104,6 +104,17 @@ export const en = {
   diffPerNodeTitle: 'Per-node status & timing',
   diffOutputTitle: 'Final output diff',
   diffIdentical: 'Outputs are identical.',
+  exportModule: 'Export module',
+  exportModuleTitle: 'Export Standalone Module (CLI + REST API)',
+  exportModuleSubtitle: 'Packages this workflow, its example banks, and a zero-dependency Node.js runtime into a portable folder that runs without DeepSeek Harness.',
+  exportTargetDir: 'Target folder in workspace',
+  exportDefaultProvider: 'Default provider',
+  exportDefaultModel: 'Default model',
+  exportDefaultBaseUrl: 'Default endpoint URL (Ollama or OpenAI-compat)',
+  exportIncludeAssets: 'Bundle referenced example banks, datasets & sub-workflows into assets/',
+  exportModuleConfirm: 'Export standalone folder',
+  exportingModule: 'Exporting…',
+  exportSuccessBanner: 'Exported standalone bundle to',
 } as const
 
 export type NodeHarnessLocaleKey = keyof typeof en
@@ -207,6 +218,17 @@ export const sv: NodeHarnessDictionary = {
   diffPerNodeTitle: 'Status & tid per nod',
   diffOutputTitle: 'Skillnad i slutresultat',
   diffIdentical: 'Slutresultaten är identiska.',
+  exportModule: 'Exportera modul',
+  exportModuleTitle: 'Exportera fristående modul (CLI + REST-API)',
+  exportModuleSubtitle: 'Packar detta flöde, dess exempelbanker och en nollberoende Node.js-motor i en portabel mapp som kör helt utan DeepSeek Harness.',
+  exportTargetDir: 'Målmapp i workspace',
+  exportDefaultProvider: 'Standard-leverantör',
+  exportDefaultModel: 'Standardmodell',
+  exportDefaultBaseUrl: 'Standard-endpoint (Ollama eller OpenAI-kompatibel)',
+  exportIncludeAssets: 'Baka in refererade exempelbanker, dataset & sub-flöden i assets/',
+  exportModuleConfirm: 'Exportera fristående mapp',
+  exportingModule: 'Exporterar…',
+  exportSuccessBanner: 'Exporterade fristående modul till',
 }
 
 export const zh: NodeHarnessDictionary = {

@@ -1,7 +1,7 @@
 {
   "name": "@deepseek-ai/dsh-plugin-node-harness",
   "description": "ComfyUI-inspired visual node-based AI workflow canvas, deterministic execution engine, and raw Meta-Harness trace logger for DeepSeek Harness",
-  "version": "0.2.3-alpha.10",
+  "version": "0.2.3-alpha.11",
   "type": "module",
   "license": "MIT",
   "publishConfig": {
@@ -31,6 +31,7 @@
   "files": [
     "locale/*.json",
     "lib/index.js",
+    "lib/standalone-runtime.js",
     "lib/client.js",
     "cordis.patch.yml",
     "lib/types/**/*.d.ts",

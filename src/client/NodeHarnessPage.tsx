@@ -39,6 +39,7 @@ import './xyflow-overrides.css'
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {
+  ExportStandaloneResult,
   NodeCategory,
   NodeDefinitionSummary,
   PortDataType,
@@ -56,6 +57,7 @@ import {
   type NodeHarnessLocaleKey,
   type NodeHarnessUiLang,
 } from './locales.ts'
+import { ExportStandaloneModal } from './ExportStandaloneModal.tsx'
 import { TraceInspector } from './TraceInspector.tsx'
 import { WorkflowNodeCard, type CanvasNode } from './WorkflowNodeCard.tsx'
 import { WorkspacePickerModal, type WorkspacePickerMode } from './WorkspacePickerModal.tsx'
@@ -85,6 +87,13 @@ export interface NodeHarnessInjected {
   readonly loadRun: (workflowSlug: string, runId: string) => void
   readonly loadCompareRun: (workflowSlug: string, runId: string) => void
   readonly clearCompareRun: () => void
+  readonly exportStandalone: (options: {
+    readonly outputDir?: string
+    readonly defaultProvider?: string
+    readonly defaultModel?: string
+    readonly defaultBaseUrl?: string
+    readonly includeAssets?: boolean
+  }) => Promise<ExportStandaloneResult>
   readonly browseWorkspace: (dir?: string) => Promise<WorkspaceBrowseResult>
 }
 
@@ -203,6 +212,7 @@ export function NodeHarnessPage({
   loadRun,
   loadCompareRun,
   clearCompareRun,
+  exportStandalone,
   browseWorkspace,
 }: NodeHarnessPageProps): ReactNode {
   const colorScheme = useTheme(snapshot => snapshot.active.colorScheme)
@@ -219,6 +229,7 @@ export function NodeHarnessPage({
   const [nodeSearch, setNodeSearch] = useState('')
   const [saveAsOpen, setSaveAsOpen] = useState(false)
   const [saveAsName, setSaveAsName] = useState('')
+  const [exportModalOpen, setExportModalOpen] = useState(false)
   const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null)
   const [measuredDims, setMeasuredDims] = useState<Record<string, { readonly width: number; readonly height: number }>>({})
   const [pathPicker, setPathPicker] = useState<{
@@ -814,6 +825,13 @@ export function NodeHarnessPage({
             <button type="button" className={css.toolbarButton} onClick={handleExportJson}>
               {ui('exportJson')}
             </button>
+            <button
+              type="button"
+              className={css.toolbarButton}
+              onClick={() => { setExportModalOpen(true) }}
+            >
+              {ui('exportModule')}
+            </button>
           </div>
 
           <div className={css.toolbarGroup}>
@@ -1126,6 +1144,17 @@ export function NodeHarnessPage({
             setPathPicker(null)
           }}
           onClose={() => { setPathPicker(null) }}
+        />
+      )}
+
+      {exportModalOpen && (
+        <ExportStandaloneModal
+          workflow={workflow}
+          activeModel={effectiveModel}
+          lang={lang}
+          browseWorkspace={browseWorkspace}
+          onExport={exportStandalone}
+          onClose={() => { setExportModalOpen(false) }}
         />
       )}
 

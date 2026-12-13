@@ -461,6 +461,17 @@ export interface RunHistoryEntry {
   readonly runDir: string
 }
 
+/** Result returned when exporting a workflow as a standalone zero-dependency Node.js bundle. */
+export interface ExportStandaloneResult {
+  readonly outputDir: string
+  readonly absoluteDir: string
+  readonly files: readonly string[]
+  readonly bundledAssets: readonly string[]
+  readonly cliCommand: string
+  readonly serverCommand: string
+  readonly curlCommand: string
+}
+
 /** Initial payload returned when the Node Harness view bootstraps. */
 export interface NodeHarnessBootstrap {
   readonly workspaceRoot: string

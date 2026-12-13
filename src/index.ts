@@ -13,6 +13,7 @@ import { ReasoningEffortId, type GenerateOptions, type LlmRuntime } from '@deeps
 import type {} from '@deepseek-ai/dsh-settings'
 import type {} from '@deepseek-ai/dsh-workspace'
 import { createRunId, slugify, WorkflowEngine } from './engine.ts'
+import { exportStandaloneBundle } from './exporter.ts'
 import {
   bootstrapRequestSchema,
   NODE_HARNESS_CHANNEL,
@@ -21,6 +22,7 @@ import {
   runLoadRequestSchema,
   runStartRequestSchema,
   workflowDeleteRequestSchema,
+  workflowExportStandaloneRequestSchema,
   workflowLoadRequestSchema,
   workflowSaveRequestSchema,
   workspaceBrowseRequestSchema,
@@ -42,6 +44,7 @@ import type {
 export { NodeRegistry, createDefaultNodeRegistry } from './registry.ts'
 export { WorkflowEngine, slugify, topologicalOrder } from './engine.ts'
 export { WorkflowStorage, WORKFLOWS_DIR, RUNS_DIR, resolveContainedPath } from './storage.ts'
+export { exportStandaloneBundle } from './exporter.ts'
 export { extractDocumentFromFile, SUPPORTED_DOCUMENT_EXTENSIONS } from './document-parser.ts'
 export {
   BUILTIN_WORKFLOWS,
@@ -855,6 +858,26 @@ export class NodeHarnessService extends Service {
         await this.storage.deleteWorkflow(root, req.id)
         const workflows = await this.storage.listWorkflows(root)
         return { workflows }
+      }
+      case NODE_HARNESS_ENDPOINTS.workflowsExportStandalone: {
+        const req = workflowExportStandaloneRequestSchema.parse(payload)
+        const root = this.resolveWorkspaceRoot(req.workspaceRoot)
+        const active = this.getDefaultModel()
+        const provider = req.defaultProvider?.trim() || active.provider
+        const model = req.defaultModel?.trim() || active.model
+        const resolvedOllama = resolveOllamaBaseUrl(this.ctx, provider)
+        const baseUrl = req.defaultBaseUrl?.trim()
+          || resolvedOllama
+          || (provider.toLowerCase().includes('ollama') ? 'http://127.0.0.1:11434' : 'https://api.deepseek.com/v1')
+        return exportStandaloneBundle({
+          workflow: req.workflow,
+          workspaceRoot: root,
+          ...(req.outputDir !== undefined ? { outputDir: req.outputDir } : {}),
+          defaultProvider: provider,
+          defaultModel: model,
+          defaultBaseUrl: baseUrl,
+          ...(req.includeAssets !== undefined ? { includeAssets: req.includeAssets } : {}),
+        })
       }
       case NODE_HARNESS_ENDPOINTS.runsStart: {
         const req = runStartRequestSchema.parse(payload)
