@@ -104,7 +104,7 @@ export const datasetBatchRunnerNode: NodeDefinition = {
     {
       key: 'datasetFile',
       label: 'Workspace dataset (.json / .jsonl, optional)',
-      type: 'text',
+      type: 'file',
       defaultValue: '',
       placeholder: '.dsh-examples/eval-suite.jsonl',
     },

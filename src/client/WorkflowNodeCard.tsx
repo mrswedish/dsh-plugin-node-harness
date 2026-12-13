@@ -36,6 +36,7 @@ export interface CanvasNodeData extends Record<string, unknown> {
   readonly availableModels: readonly ModelCatalogOption[]
   readonly availableWorkflows: readonly WorkflowListEntry[]
   readonly onParamChange: (nodeId: string, key: string, value: unknown) => void
+  readonly onOpenPathPicker: (nodeId: string, key: string, mode: 'file' | 'folder' | 'save-file', currentValue: string) => void
   readonly onDelete: (nodeId: string) => void
   readonly onInspect: (nodeId: string) => void
 }
@@ -141,10 +142,12 @@ function renderWidget(
   nodeId: string,
   widget: NodeWidgetSpec,
   rawValue: unknown,
+  lang: NodeHarnessUiLang,
   activeModel: ModelRef,
   availableModels: readonly ModelCatalogOption[],
   availableWorkflows: readonly WorkflowListEntry[],
   onChange: (nodeId: string, key: string, value: unknown) => void,
+  onOpenPathPicker: (nodeId: string, key: string, mode: 'file' | 'folder' | 'save-file', currentValue: string) => void,
 ): ReactNode {
   const value = rawValue ?? widget.defaultValue
 
@@ -278,6 +281,39 @@ function renderWidget(
     )
   }
 
+  if (widget.type === 'file' || widget.type === 'folder' || widget.type === 'save-file') {
+    const strVal = typeof value === 'string' ? value : String(widget.defaultValue)
+    const pickerMode = widget.type
+    return (
+      <div key={widget.key} className={`${css.widgetField} nodrag`}>
+        <label className={css.widgetLabel}>{widget.label}</label>
+        <div className={css.widgetPathRow}>
+          <input
+            type="text"
+            className={`${css.widgetInput} ${css.widgetPathInput}`}
+            value={strVal}
+            placeholder={widget.placeholder}
+            onChange={(event: ChangeEvent<HTMLInputElement>) => {
+              onChange(nodeId, widget.key, event.target.value)
+            }}
+          />
+          <button
+            type="button"
+            className={`${css.widgetBrowseButton} nodrag nopan`}
+            onPointerDown={(event) => { event.stopPropagation() }}
+            onMouseDown={(event) => { event.stopPropagation() }}
+            onClick={(event) => {
+              event.stopPropagation()
+              onOpenPathPicker(nodeId, widget.key, pickerMode, strVal)
+            }}
+          >
+            {translateUi(lang, 'browseButton')}
+          </button>
+        </div>
+      </div>
+    )
+  }
+
   const strVal = typeof value === 'string' ? value : String(widget.defaultValue)
   return (
     <div key={widget.key} className={`${css.widgetField} nodrag`}>
@@ -310,6 +346,7 @@ export const WorkflowNodeCard = memo(function WorkflowNodeCard({ id, data, selec
     availableModels,
     availableWorkflows,
     onParamChange,
+    onOpenPathPicker,
     onDelete,
     onInspect,
   } = data
@@ -454,7 +491,7 @@ export const WorkflowNodeCard = memo(function WorkflowNodeCard({ id, data, selec
       {(primaryWidgets.length > 0 || advancedWidgets.length > 0) && (
         <div className={css.widgetsSection}>
           {primaryWidgets.map(widget => (
-            renderWidget(id, widget, params[widget.key], activeModel, availableModels, availableWorkflows, onParamChange)
+            renderWidget(id, widget, params[widget.key], lang, activeModel, availableModels, availableWorkflows, onParamChange, onOpenPathPicker)
           ))}
           {advancedWidgets.length > 0 && (
             <div className={`${css.advancedBlock} nodrag`}>
@@ -471,7 +508,7 @@ export const WorkflowNodeCard = memo(function WorkflowNodeCard({ id, data, selec
               {advancedOpen && (
                 <div className={css.advancedSection}>
                   {advancedWidgets.map(widget => (
-                    renderWidget(id, widget, params[widget.key], activeModel, availableModels, availableWorkflows, onParamChange)
+                    renderWidget(id, widget, params[widget.key], lang, activeModel, availableModels, availableWorkflows, onParamChange, onOpenPathPicker)
                   ))}
                 </div>
               )}

@@ -67,7 +67,7 @@ export const embeddingClassifierNode: NodeDefinition = {
     {
       key: 'examplesFile',
       label: 'Labeled example bank JSON',
-      type: 'text',
+      type: 'file',
       defaultValue: '.dsh-examples/doc_classification_seed.json',
       placeholder: '.dsh-examples/doc_classification_seed.json',
     },

@@ -1348,3 +1348,183 @@
 .contextMenuDanger {
   color: var(--dsw-alias-state-error-primary);
 }
+
+/* Inline File / Folder Picker Row inside Node Cards */
+.widgetPathRow {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.widgetPathInput {
+  flex: 1;
+  min-width: 0;
+}
+
+.widgetBrowseButton {
+  flex-shrink: 0;
+  height: 27px;
+  padding: 0 8px;
+  border-radius: 6px;
+  border: 0.5px solid var(--dsw-alias-border-l3);
+  background-color: var(--dsw-alias-bg-layer-2);
+  color: var(--dsw-alias-label-primary);
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .widgetBrowseButton:hover {
+    background-color: var(--dsw-alias-interactive-bg-hover);
+  }
+}
+
+/* Workspace File / Folder Picker Modal */
+.pickerModal {
+  width: 560px;
+  max-width: 94vw;
+  max-height: 82vh;
+}
+
+.pickerHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.pickerRootHint {
+  font-size: 11px;
+  color: var(--dsw-alias-label-tertiary);
+  word-break: break-all;
+  margin-top: 2px;
+}
+
+.pickerNavRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.pickerPathBar {
+  flex: 1;
+  min-width: 0;
+  padding: 5px 8px;
+  border-radius: 6px;
+  background-color: var(--dsw-alias-bg-base);
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  color: var(--dsw-alias-label-primary);
+  font-size: 11px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pickerFilterInput {
+  width: 140px;
+  flex-shrink: 0;
+}
+
+.pickerList {
+  min-height: 200px;
+  max-height: 320px;
+  overflow-y: auto;
+  border-radius: 8px;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  background-color: var(--dsw-alias-bg-base);
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.pickerRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  text-align: left;
+  padding: 6px 8px;
+  border-radius: 6px;
+  border: 0;
+  background-color: transparent;
+  color: var(--dsw-alias-label-primary);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .pickerRow:hover {
+    background-color: var(--dsw-alias-interactive-bg-hover);
+  }
+}
+
+.pickerRowSelected {
+  background-color: var(--dsw-alias-interactive-bg-selected);
+  font-weight: 600;
+}
+
+.pickerRowMuted {
+  opacity: 0.55;
+}
+
+.pickerRowIcon {
+  flex-shrink: 0;
+  font-size: 13px;
+}
+
+.pickerRowName {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pickerExtBadge {
+  flex-shrink: 0;
+  padding: 1px 6px;
+  border-radius: 999px;
+  corner-shape: round;
+  background-color: var(--dsw-alias-bg-layer-2);
+  color: var(--dsw-alias-label-secondary);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+}
+
+.pickerRowSize {
+  flex-shrink: 0;
+  font-size: 11px;
+  color: var(--dsw-alias-label-tertiary);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.pickerEmpty {
+  padding: 28px 12px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.pickerSaveRow {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.pickerSavePreview {
+  font-size: 11px;
+  color: var(--dsw-alias-label-secondary);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.pickerSelectedBar {
+  padding: 5px 8px;
+  border-radius: 6px;
+  background-color: var(--dsw-alias-bg-layer-2);
+  font-size: 11px;
+  color: var(--dsw-alias-label-primary);
+  word-break: break-all;
+}

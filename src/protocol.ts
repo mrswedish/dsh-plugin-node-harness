@@ -20,6 +20,7 @@ export const NODE_HARNESS_ENDPOINTS = {
   runsCancel: 'runs/cancel',
   runsList: 'runs/list',
   runsLoad: 'runs/load',
+  workspaceBrowse: 'workspace/browse',
 } as const
 
 export const modelRefSchema = z.object({
@@ -106,3 +107,8 @@ export const runLoadRequestSchema = z.object({
   runId: z.string().min(1),
   workspaceRoot: z.string().optional(),
 })
+
+export const workspaceBrowseRequestSchema = z.object({
+  dir: z.string().optional(),
+  workspaceRoot: z.string().optional(),
+}).default({})

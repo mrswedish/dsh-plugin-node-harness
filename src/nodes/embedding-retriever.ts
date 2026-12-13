@@ -131,7 +131,7 @@ export const embeddingRetrieverNode: NodeDefinition = {
     {
       key: 'examplesFile',
       label: 'Workspace examples JSON path',
-      type: 'text',
+      type: 'file',
       defaultValue: '.dsh-examples/doc_classification_seed.json',
       placeholder: '.dsh-examples/doc_classification_seed.json',
     },

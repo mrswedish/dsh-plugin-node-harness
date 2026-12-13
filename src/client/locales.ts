@@ -80,6 +80,17 @@ export const en = {
   runStatusSummary: 'Run {status} · {duration}ms · {tokens} tokens',
   noFinalOutputYet: 'Run the workflow to view the final output here.',
   wireHint: 'Drag a wire end to reconnect or drop on empty canvas to disconnect · Double-click or press Delete to remove.',
+  browseButton: 'Browse…',
+  pickerTitleFile: 'Select workspace file',
+  pickerTitleFolder: 'Select workspace folder',
+  pickerTitleSave: 'Choose output file path',
+  pickerUpFolder: '↑ Up',
+  pickerSelectFolder: 'Select this folder',
+  pickerConfirmFile: 'Select file',
+  pickerConfirmSave: 'Use path',
+  pickerFileNameLabel: 'File name (subfolders created automatically)',
+  pickerEmptyFolder: 'Empty folder',
+  pickerFilterPlaceholder: 'Filter files…',
 } as const
 
 export type NodeHarnessLocaleKey = keyof typeof en
@@ -159,6 +170,17 @@ export const sv: NodeHarnessDictionary = {
   runStatusSummary: 'Körning {status} · {duration}ms · {tokens} tokens',
   noFinalOutputYet: 'Kör flödet för att se slutresultatet här.',
   wireHint: 'Dra en trådände för att koppla om eller släpp på tom yta för att koppla bort · Dubbelklicka eller tryck Delete för att radera.',
+  browseButton: 'Bläddra…',
+  pickerTitleFile: 'Välj fil i workspace',
+  pickerTitleFolder: 'Välj mapp i workspace',
+  pickerTitleSave: 'Välj sökväg för utdatafil',
+  pickerUpFolder: '↑ Upp',
+  pickerSelectFolder: 'Välj denna mapp',
+  pickerConfirmFile: 'Välj fil',
+  pickerConfirmSave: 'Använd sökväg',
+  pickerFileNameLabel: 'Filnamn (undermappar skapas automatiskt)',
+  pickerEmptyFolder: 'Tom mapp',
+  pickerFilterPlaceholder: 'Filtrera filer…',
 }
 
 export const zh: NodeHarnessDictionary = {
@@ -224,7 +246,7 @@ export const CATEGORY_LABELS: Readonly<Record<NodeHarnessUiLang, Readonly<Record
 /** Localized titles and descriptions for all 26 registered node types. */
 export const NODE_TYPE_I18N: Readonly<Record<NodeHarnessUiLang, Readonly<Record<string, { readonly title: string; readonly description: string }>>>> = {
   en: {
-    'input.document': { title: 'Input: Text / Document Source', description: 'Supplies source text from inline notes or a local .txt/.md file with metadata.' },
+    'input.document': { title: 'Input: Text / Document Source', description: 'Reads inline text, a multi-format file (.docx, .pdf, .xlsx, .pptx, .csv, .vtt, .srt, .html, .md, .txt, .json...), or a workspace folder.' },
     'transform.text_preprocessor': { title: 'Transform: Text Cleaner & Chunker', description: 'Zero-token cleaner that strips timestamps, normalizes whitespace, or chunks long text.' },
     'context.tfidf_retriever': { title: 'Context: TF-IDF Few-Shot Retriever', description: 'Zero-token TF-IDF retrieval in top_k, label_primed_contrastive, or confirm_challenge mode.' },
     'context.embedding_retriever': { title: 'Context: Hybrid Embedding + TF-IDF Retriever', description: 'Fuses local dense embeddings (Ollama /api/embed + cache) with TF-IDF via RRF or weighted cosine.' },
@@ -252,7 +274,7 @@ export const NODE_TYPE_I18N: Readonly<Record<NodeHarnessUiLang, Readonly<Record<
     'output.rich_viewer': { title: 'Output: Rich Preview Viewer', description: 'Renders formatted Markdown, pretty JSON, or images directly inside the canvas node card.' },
   },
   sv: {
-    'input.document': { title: 'Indata: Text / Dokumentkälla', description: 'Läser in inklistrad text eller en lokal .txt/.md-fil med enkel metadata.' },
+    'input.document': { title: 'Indata: Text / Dokumentkälla', description: 'Läser inklistrad text, fil (.docx, .pdf, .xlsx, .pptx, .csv, .vtt, .srt, .html, .md, .txt, .json…) eller en hel mapp i workspace.' },
     'transform.text_preprocessor': { title: 'Städare & Chunkare (0 tokens)', description: 'Deterministisk textstädning: tar bort tidsstämplar, normaliserar blanksteg eller delar upp lång text.' },
     'context.tfidf_retriever': { title: 'Kontext: TF-IDF Exempelhämtare', description: '0-token TF-IDF-sökning i lägena top_k, label_primed_contrastive eller confirm_challenge.' },
     'context.embedding_retriever': { title: 'Kontext: Hybrid Embedding + TF-IDF', description: 'Kombinerar lokala embeddings (Ollama /api/embed + cache) med TF-IDF via RRF eller viktad cosinus.' },

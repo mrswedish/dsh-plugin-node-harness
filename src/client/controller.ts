@@ -19,6 +19,7 @@ import type {
   WorkflowListEntry,
   WorkflowManifest,
   WorkflowNodeInstance,
+  WorkspaceBrowseResult,
 } from '../types.ts'
 
 /** UI state rendered by the Node Harness canvas and Trace Inspector. */
@@ -382,6 +383,15 @@ export class NodeHarnessController {
     } catch (error: unknown) {
       this.setError(error)
     }
+  }
+
+  /** Browse directories and files strictly inside the active workspace. */
+  async browseWorkspace(dir?: string): Promise<WorkspaceBrowseResult> {
+    const workspaceRoot = this.store.getSnapshot().workspaceRoot || this.readWorkspaceRoot()
+    return this.rpcCall<WorkspaceBrowseResult>(NODE_HARNESS_ENDPOINTS.workspaceBrowse, {
+      ...(dir !== undefined ? { dir } : {}),
+      ...(workspaceRoot ? { workspaceRoot } : {}),
+    })
   }
 
   /** Refresh recent runs list from `.dsh-harness-runs/`. */

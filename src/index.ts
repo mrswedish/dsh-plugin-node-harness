@@ -23,6 +23,7 @@ import {
   workflowDeleteRequestSchema,
   workflowLoadRequestSchema,
   workflowSaveRequestSchema,
+  workspaceBrowseRequestSchema,
 } from './protocol.ts'
 import { createDefaultNodeRegistry, NodeRegistry } from './registry.ts'
 import { WorkflowStorage } from './storage.ts'
@@ -41,6 +42,7 @@ import type {
 export { NodeRegistry, createDefaultNodeRegistry } from './registry.ts'
 export { WorkflowEngine, slugify, topologicalOrder } from './engine.ts'
 export { WorkflowStorage, WORKFLOWS_DIR, RUNS_DIR, resolveContainedPath } from './storage.ts'
+export { extractDocumentFromFile, SUPPORTED_DOCUMENT_EXTENSIONS } from './document-parser.ts'
 export {
   BUILTIN_WORKFLOWS,
   DOC_CLASSIFY_BENCHMARK_SUITE,
@@ -770,6 +772,13 @@ export class NodeHarnessService extends Service {
       callLlm: request => invokeLlm(this.ctx, this.ctx.llm, activeModel, request, controller.signal),
       callEmbedding: request => invokeEmbedding(this.ctx, request, controller.signal),
       readWorkspaceFile: relPath => this.storage.readWorkspaceFile(workspaceRoot, relPath),
+      readWorkspaceDocument: relPath => this.storage.readWorkspaceDocument(workspaceRoot, relPath),
+      readWorkspaceFolder: (relDir, options) => this.storage.readWorkspaceFolder(
+        workspaceRoot,
+        relDir,
+        options?.recursive ?? false,
+        options?.maxFiles ?? 20,
+      ),
       writeWorkspaceFile: (relPath, content) => this.storage.writeWorkspaceFile(workspaceRoot, relPath, content),
       listRecentRuns: async (slug, limit) => {
         const all = await this.storage.listRuns(workspaceRoot, limit ?? 25)
@@ -868,6 +877,11 @@ export class NodeHarnessService extends Service {
         const req = runLoadRequestSchema.parse(payload)
         const root = this.resolveWorkspaceRoot(req.workspaceRoot)
         return this.storage.loadRun(root, req.workflowSlug, req.runId)
+      }
+      case NODE_HARNESS_ENDPOINTS.workspaceBrowse: {
+        const req = workspaceBrowseRequestSchema.parse(payload ?? {})
+        const root = this.resolveWorkspaceRoot(req.workspaceRoot)
+        return this.storage.browseWorkspace(root, req.dir ?? '')
       }
       default:
         throw new Error(`Unknown Node Harness RPC endpoint "${method}".`)

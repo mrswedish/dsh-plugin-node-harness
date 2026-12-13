@@ -86,9 +86,9 @@ export const outputResultViewerNode: NodeDefinition = {
     {
       key: 'outputPath',
       label: 'Output file path',
-      type: 'text',
+      type: 'save-file',
       defaultValue: 'output/motessammanfattning.md',
-      placeholder: 'output/result.md',
+      placeholder: 'output/result.md (.md, .txt, .json, .csv, .html)',
       description: 'Workspace-relative file path when Save output is enabled.',
     },
     {

@@ -171,13 +171,13 @@ export const paretoCompareNode: NodeDefinition = {
     {
       key: 'datasetPath',
       label: 'Ground-truth dataset (.jsonl / .json)',
-      type: 'text',
+      type: 'file',
       defaultValue: '.dsh-evals/doc_classification_dev.jsonl',
     },
     {
       key: 'examplesFile',
       label: 'Labeled example bank JSON (embedding mode)',
-      type: 'text',
+      type: 'file',
       defaultValue: '.dsh-examples/doc_classification_seed.json',
     },
     {

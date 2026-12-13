@@ -376,7 +376,7 @@ export const workflowBenchmarkNode: NodeDefinition = {
     {
       key: 'datasetPath',
       label: 'Ground-truth dataset (.jsonl / .json)',
-      type: 'text',
+      type: 'file',
       defaultValue: '.dsh-evals/doc_classification_dev.jsonl',
       placeholder: '.dsh-evals/doc_classification_dev.jsonl',
     },
@@ -417,7 +417,7 @@ export const workflowBenchmarkNode: NodeDefinition = {
     {
       key: 'baselineMetricsPath',
       label: 'Baseline metrics JSON path (optional)',
-      type: 'text',
+      type: 'save-file',
       defaultValue: '',
       placeholder: '.dsh-evals/baseline-metrics.json',
       advanced: true,
@@ -533,18 +533,28 @@ export const workflowBenchmarkNode: NodeDefinition = {
       const testCase = subset[caseIdx]
       if (testCase === undefined) continue
 
-      // Resolve document text: support explicit filePath or single-line relative workspace file reference.
+      // Resolve document text: support explicit filePath (including DOCX/PDF/XLSX/VTT) or single-line relative workspace file reference.
       let caseInputText = testCase.input
       if (testCase.filePath !== undefined) {
-        const loadedDoc = await context.readWorkspaceFile(testCase.filePath)
-        caseInputText = loadedDoc.content
+        if (context.readWorkspaceDocument !== undefined) {
+          const loadedDoc = await context.readWorkspaceDocument(testCase.filePath)
+          caseInputText = loadedDoc.text
+        } else {
+          const loadedDoc = await context.readWorkspaceFile(testCase.filePath)
+          caseInputText = loadedDoc.content
+        }
       } else if (
         !caseInputText.includes('\n')
-        && /\.(?:txt|md|markdown)$/iu.test(caseInputText.trim())
+        && /\.(?:txt|md|markdown|docx|pdf|xlsx|pptx|csv|tsv|vtt|srt|html|htm|xml|rtf)$/iu.test(caseInputText.trim())
       ) {
         try {
-          const loadedDoc = await context.readWorkspaceFile(caseInputText.trim())
-          caseInputText = loadedDoc.content
+          if (context.readWorkspaceDocument !== undefined) {
+            const loadedDoc = await context.readWorkspaceDocument(caseInputText.trim())
+            caseInputText = loadedDoc.text
+          } else {
+            const loadedDoc = await context.readWorkspaceFile(caseInputText.trim())
+            caseInputText = loadedDoc.content
+          }
         } catch {
           // Treat as literal inline input if file does not exist.
         }

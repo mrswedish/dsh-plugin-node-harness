@@ -377,7 +377,7 @@ export const tfidfRetrieverNode: NodeDefinition = {
     {
       key: 'examplesFile',
       label: 'Workspace examples JSON path',
-      type: 'text',
+      type: 'file',
       defaultValue: '.dsh-examples/meeting-examples.json',
       placeholder: '.dsh-examples/doc-classification-examples.json',
     },

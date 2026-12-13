@@ -168,7 +168,7 @@ export const exampleHarvesterNode: NodeDefinition = {
     {
       key: 'examplesFile',
       label: 'Target examples JSON file',
-      type: 'text',
+      type: 'save-file',
       defaultValue: '.dsh-examples/meeting-examples.json',
       placeholder: '.dsh-examples/meeting-examples.json',
     },

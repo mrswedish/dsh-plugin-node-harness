@@ -103,6 +103,7 @@ export function apply(ctx: ClientContext): void {
     startRun: () => { void controller.startRun() },
     cancelRun: () => { void controller.cancelRun() },
     loadRun: (workflowSlug, runId) => { void controller.loadRun(workflowSlug, runId) },
+    browseWorkspace: dir => controller.browseWorkspace(dir),
   })
 
   ctx.slots.inject('main', () => ctx.slots.register({

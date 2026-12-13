@@ -17,7 +17,36 @@ export type NodeCategory =
   | 'Output'
 
 /** Inline widget control kinds rendered directly inside a graph node. */
-export type NodeWidgetType = 'text' | 'textarea' | 'number' | 'boolean' | 'select' | 'model' | 'workflow'
+export type NodeWidgetType = 'text' | 'textarea' | 'number' | 'boolean' | 'select' | 'model' | 'workflow' | 'file' | 'folder' | 'save-file'
+
+/** One file or directory entry returned by the workspace picker browser RPC. */
+export interface WorkspaceBrowseEntry {
+  readonly name: string
+  readonly path: string
+  readonly kind: 'dir' | 'file'
+  readonly ext: string
+  readonly sizeBytes: number
+}
+
+/** Directory listing returned by `workspace/browse` for the inline file/folder picker modal. */
+export interface WorkspaceBrowseResult {
+  readonly workspaceRoot: string
+  readonly currentDir: string
+  readonly parentDir: string | null
+  readonly entries: readonly WorkspaceBrowseEntry[]
+}
+
+/** One extracted file entry emitted when `input.document` reads a workspace folder. */
+export interface LoadedFolderFile {
+  readonly filePath: string
+  readonly fileName: string
+  readonly ext: string
+  readonly format: string
+  readonly wordCount: number
+  readonly charCount: number
+  readonly text: string
+  readonly notes: readonly string[]
+}
 
 /** One selectable option for a `select` node widget. */
 export interface NodeWidgetOption {
@@ -173,6 +202,20 @@ export interface NodeExecutionContext {
   callLlm(request: NodeLlmRequest): Promise<NodeLlmResponse>
   callEmbedding?: (request: NodeEmbeddingRequest) => Promise<NodeEmbeddingResponse>
   readWorkspaceFile(relativePath: string): Promise<{ readonly absolutePath: string; readonly content: string }>
+  readWorkspaceDocument?: (relativePath: string) => Promise<{
+    readonly absolutePath: string
+    readonly text: string
+    readonly format: string
+    readonly notes: readonly string[]
+  }>
+  readWorkspaceFolder?: (
+    relativeDir: string,
+    options?: { readonly recursive?: boolean; readonly maxFiles?: number },
+  ) => Promise<{
+    readonly absoluteDir: string
+    readonly files: readonly LoadedFolderFile[]
+    readonly skippedCount: number
+  }>
   writeWorkspaceFile(relativePath: string, content: string): Promise<{ readonly absolutePath: string; readonly bytes: number }>
   listRecentRuns?: (workflowSlug?: string, limit?: number) => Promise<readonly RunHistoryEntry[]>
   loadRunTrace?: (workflowSlug: string, runId: string) => Promise<LiveRunState>
@@ -186,7 +229,7 @@ export interface DocumentPayload {
   readonly wordCount: number
   readonly charCount: number
   readonly lineCount: number
-  readonly sourceMode: 'inline' | 'file'
+  readonly sourceMode: 'inline' | 'file' | 'folder'
   readonly sourceFile: string | null
   readonly timestamp: string
   readonly metadata?: Readonly<Record<string, unknown>>

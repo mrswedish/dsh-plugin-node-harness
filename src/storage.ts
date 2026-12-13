@@ -3,20 +3,26 @@
  * `.dsh-harness-runs/` history reads, and node workspace file I/O.
  */
 
-import { mkdir, readdir, readFile, unlink, writeFile } from 'node:fs/promises'
-import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
+import { mkdir, readdir, readFile, stat, unlink, writeFile } from 'node:fs/promises'
+import { basename, dirname, extname, isAbsolute, join, relative, resolve } from 'node:path'
+import { extractDocumentFromFile, SUPPORTED_DOCUMENT_EXTENSIONS } from './document-parser.ts'
 import { workflowDocumentSchema } from './protocol.ts'
 import { BUILTIN_WORKFLOWS, TRANSPARENT_MEETING_SUMMARIZER } from './presets.ts'
 import { DOC_CLASSIFICATION_SEED_EXAMPLES, formatDevDatasetJsonl } from './seed-data.ts'
 import { slugify } from './engine.ts'
 import type {
   LiveRunState,
+  LoadedFolderFile,
   NodeTraceRecord,
   RunHistoryEntry,
   RunSummary,
   WorkflowDocument,
   WorkflowListEntry,
+  WorkspaceBrowseEntry,
+  WorkspaceBrowseResult,
 } from './types.ts'
+
+const BROWSE_IGNORED_NAMES = new Set(['.git', 'node_modules', '.DS_Store', '.pnpm-store'])
 
 export const WORKFLOWS_DIR = '.dsh-workflows'
 export const RUNS_DIR = '.dsh-harness-runs'
@@ -183,6 +189,151 @@ export class WorkflowStorage {
     const absolutePath = resolveContainedPath(workspaceRoot, relativePath)
     const content = await readFile(absolutePath, 'utf8')
     return { absolutePath, content }
+  }
+
+  /** Read and extract text from any supported document format (.docx, .pdf, .xlsx, .pptx, .csv, .vtt, .md, .txt, ...). */
+  async readWorkspaceDocument(
+    workspaceRoot: string,
+    relativePath: string,
+  ): Promise<{ readonly absolutePath: string; readonly text: string; readonly format: string; readonly notes: readonly string[] }> {
+    const absolutePath = resolveContainedPath(workspaceRoot, relativePath)
+    const extracted = await extractDocumentFromFile(absolutePath)
+    return {
+      absolutePath,
+      text: extracted.text,
+      format: extracted.format,
+      notes: extracted.notes,
+    }
+  }
+
+  /** Read and extract all supported document files inside a workspace folder. */
+  async readWorkspaceFolder(
+    workspaceRoot: string,
+    relativeDir: string,
+    recursive: boolean = false,
+    maxFiles: number = 20,
+  ): Promise<{ readonly absoluteDir: string; readonly files: readonly LoadedFolderFile[]; readonly skippedCount: number }> {
+    const root = resolve(workspaceRoot)
+    const trimmed = relativeDir.trim()
+    const absoluteDir = trimmed.length === 0 || trimmed === '.'
+      ? root
+      : resolveContainedPath(root, trimmed)
+    const limit = Math.max(1, Math.min(100, Math.round(maxFiles)))
+
+    const collectedPaths: string[] = []
+    let skippedCount = 0
+
+    const walk = async (dir: string, depth: number): Promise<void> => {
+      if (depth > 8) return
+      const dirEntries = await readdir(dir, { withFileTypes: true })
+      const sorted = [...dirEntries].sort((a, b) => a.name.localeCompare(b.name))
+      for (const entry of sorted) {
+        if (entry.name.startsWith('._') || BROWSE_IGNORED_NAMES.has(entry.name)) continue
+        const full = join(dir, entry.name)
+        if (entry.isDirectory()) {
+          if (recursive && !entry.name.startsWith('.')) {
+            await walk(full, depth + 1)
+          }
+          continue
+        }
+        if (!entry.isFile()) continue
+        const ext = extname(entry.name).toLowerCase()
+        if (!SUPPORTED_DOCUMENT_EXTENSIONS.has(ext)) {
+          skippedCount += 1
+          continue
+        }
+        collectedPaths.push(full)
+      }
+    }
+
+    await walk(absoluteDir, 0)
+
+    const files: LoadedFolderFile[] = []
+    for (const fullPath of collectedPaths.slice(0, limit)) {
+      try {
+        const extracted = await extractDocumentFromFile(fullPath)
+        const relPath = relative(root, fullPath).split('\\').join('/')
+        const wordCount = extracted.text.trim().length > 0 ? extracted.text.trim().split(/\s+/u).length : 0
+        files.push({
+          filePath: relPath,
+          fileName: basename(fullPath),
+          ext: extname(fullPath).toLowerCase(),
+          format: extracted.format,
+          wordCount,
+          charCount: extracted.text.length,
+          text: extracted.text,
+          notes: extracted.notes,
+        })
+      } catch {
+        skippedCount += 1
+      }
+    }
+    if (collectedPaths.length > limit) {
+      skippedCount += collectedPaths.length - limit
+    }
+    return { absoluteDir, files, skippedCount }
+  }
+
+  /** List directories and files inside a contained workspace folder for the UI file/folder picker. */
+  async browseWorkspace(workspaceRoot: string, relativeDir: string = ''): Promise<WorkspaceBrowseResult> {
+    const root = resolve(workspaceRoot)
+    const trimmed = relativeDir.trim().replace(/^\/+/u, '')
+    const targetDir = trimmed.length === 0 || trimmed === '.'
+      ? root
+      : resolveContainedPath(root, trimmed)
+    const currentDir = relative(root, targetDir).split('\\').join('/')
+    const parentDir = currentDir.length === 0
+      ? null
+      : (dirname(currentDir) === '.' ? '' : dirname(currentDir).split('\\').join('/'))
+
+    const rawEntries = await readdir(targetDir, { withFileTypes: true })
+    const entries: WorkspaceBrowseEntry[] = []
+
+    for (const item of rawEntries) {
+      if (item.name.startsWith('._') || BROWSE_IGNORED_NAMES.has(item.name)) continue
+      const full = join(targetDir, item.name)
+      const rel = relative(root, full).split('\\').join('/')
+      if (item.isDirectory()) {
+        entries.push({
+          name: item.name,
+          path: rel,
+          kind: 'dir',
+          ext: '',
+          sizeBytes: 0,
+        })
+      } else if (item.isFile()) {
+        let sizeBytes = 0
+        try {
+          const info = await stat(full)
+          sizeBytes = info.size
+        } catch {
+          // Ignore unreadable stat metadata.
+        }
+        entries.push({
+          name: item.name,
+          path: rel,
+          kind: 'file',
+          ext: extname(item.name).toLowerCase(),
+          sizeBytes,
+        })
+      }
+    }
+
+    entries.sort((a, b) => {
+      if (a.kind !== b.kind) return a.kind === 'dir' ? -1 : 1
+      // Keep non-hidden directories ahead of dot-directories while keeping `.dsh-*` visible.
+      const aDot = a.name.startsWith('.')
+      const bDot = b.name.startsWith('.')
+      if (aDot !== bDot) return aDot ? 1 : -1
+      return a.name.localeCompare(b.name)
+    })
+
+    return {
+      workspaceRoot: root,
+      currentDir,
+      parentDir,
+      entries,
+    }
   }
 
   /** Write a UTF-8 file strictly inside the active workspace, creating parent folders. */

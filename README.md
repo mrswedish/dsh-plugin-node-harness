@@ -8,6 +8,12 @@ Design, inspect, debug, and empirically benchmark multi-step AI pipelines direct
 
 ---
 
+## Inspiration & Background
+
+This plugin was directly inspired by the Hugging Face YouTube video **["Don't Train the Model, Evolve the Harness"](https://www.youtube.com/watch?v=yZS9o1nhwBw)** and the Meta-Harness methodology: instead of fine-tuning opaque model weights, you treat the surrounding *harness* (retrieval, routing, deterministic code gates, structured landing, and empirical multi-trial evaluation) as an inspectable, evolvable artifact backed by raw uncompressed execution traces.
+
+---
+
 ## Purpose & Vision
 
 Production AI pipelines rarely fail because a single prompt is slightly imperfect — they fail because prompt assembly, retrieval, routing, formatting, and validation are hidden inside opaque scripts where nobody can see *what* entered a model, *why* a gate tripped, or *whether* a change actually improved accuracy across repeated trials.
@@ -27,6 +33,8 @@ Production AI pipelines rarely fail because a single prompt is slightly imperfec
 - **Class-Aware & Contrastive Zero-Token Retrieval:** Both `context.tfidf_retriever` and `context.embedding_retriever` (Hybrid RRF) support three modes — `top_k`, `label_primed_contrastive` (*Label Primer + 1-per-class Coverage Block + Query-Anchored Contrastive Boundary Pairs*), and `confirm_challenge` (*Draft Verification with Confirmers vs. Challengers*).
 - **End-to-End Multi-Trial Workflow Benchmark & Model Comparator:** `eval.workflow_benchmark` executes any saved `.dsh-workflows/*.json` graph in full across `N` trials per ground-truth case (default `3`, with strict cycle/recursion guards), while `eval.pareto_compare` benchmarks two embedding models (0 LLM tokens) or two full workflows/LLMs head-to-head on accuracy, margin, 0-LLM bypass rate, tokens, and latency.
 - **Workflow Manifest & Model-Mismatch Indicator:** Every saved `.dsh-workflows/*.json` declares `optimizedForModel`, `compatibleFamilies`, and `optimizationNotes`, displaying a clear non-blocking warning badge whenever the active DSH model differs from the workflow's target model.
+- **Workspace File & Folder Picker + Multi-Format Document Reader (0 extra deps):** Pick input files, input folders (batch read), example banks, datasets, or output save paths directly from an in-app workspace file/folder browser modal. Built-in zero-dependency parsing extracts clean text from **`.docx`**, **`.pptx`**, **`.xlsx`**, **`.pdf`**, **`.csv`**, **`.tsv`**, **`.vtt`**, **`.srt`**, **`.html`**, **`.xml`**, **`.rtf`**, **`.json`**, **`.jsonl`**, **`.yaml`**, **`.md`**, and **`.txt`**.
+- **Multilingual UI (`EN | SV`) & Interactive Canvas Editing:** Switch UI language between English and Swedish directly in the toolbar, resize any node card, drag wire ends to reconnect or drop on empty canvas to disconnect, delete nodes via `×` / `Delete` / right-click menu, and navigate large graphs with a live category-colored MiniMap.
 - **First-Class Local Model Support (Ollama / MLX):** Includes native Ollama `/api/chat` `think: false` handling when `Thinking: Off` is selected on an Ollama route, plus a 1-second live elapsed timer, 30-second stall warning banner, and optional per-node `firstTokenTimeoutSec`.
 
 ---
@@ -126,7 +134,7 @@ Every single run (including every trial executed by `eval.workflow_benchmark`) w
 
 | # | Category | Node Type | Cost | Purpose |
 |---:|---|---|---|---|
-| 1 | Input | `input.document` | 0 tokens | Loads inline text or a workspace `.txt`/`.md` file with metadata (`wordCount`, `sourceFile`, `metadata`). |
+| 1 | Input | `input.document` | 0 tokens | Loads inline text, a local workspace file (`.docx`, `.pptx`, `.xlsx`, `.pdf`, `.csv`, `.tsv`, `.vtt`, `.srt`, `.html`, `.xml`, `.rtf`, `.json`, `.jsonl`, `.yaml`, `.md`, `.txt`), or a whole workspace folder (`sourceMode: "folder"`), emitting `document`, `text`, and `files` (JSON array). |
 | 2 | Prompt & Context | `transform.text_preprocessor` | 0 tokens | Strips timestamps, collapses whitespace, truncates safely, or splits long transcripts into overlapping chunks. |
 | 3 | Prompt & Context | `context.tfidf_retriever` | 0 tokens | Deterministic TF-IDF retrieval in 3 modes: `top_k`, `label_primed_contrastive` (Label Primer + Coverage + Contrastive Pairs), and `confirm_challenge` (Draft Verification). |
 | 4 | Prompt & Context | `context.embedding_retriever` | Local Embed | Hybrid Dense Embedding (Ollama `/api/embed` + `sha256` cache) + TF-IDF retriever (RRF / weighted cosine) supporting all 3 modes with automatic TF-IDF fallback. |
@@ -248,7 +256,7 @@ pnpm run dev:web
 Inside a wired `deepseek-harness` workspace:
 
 ```bash
-# Run all 14 Node Harness unit & integration tests (DAG engine, gates, contrastive TF-IDF, 3-trial benchmark, recursion guard)
+# Run all Node Harness unit & integration tests (DAG engine, gates, multi-format document parser, contrastive TF-IDF, hybrid embeddings, 3-trial benchmark)
 npx vitest run packages/workflow/plugin-node-harness/tests/
 
 # Build Host + Client bundles and Web app

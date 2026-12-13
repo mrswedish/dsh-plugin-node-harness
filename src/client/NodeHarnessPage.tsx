@@ -45,6 +45,7 @@ import type {
   WorkflowEdgeInstance,
   WorkflowManifest,
   WorkflowNodeInstance,
+  WorkspaceBrowseResult,
 } from '../types.ts'
 import { isModelMismatch, resolveEffectiveModel, type NodeHarnessState } from './controller.ts'
 import {
@@ -57,6 +58,7 @@ import {
 } from './locales.ts'
 import { TraceInspector } from './TraceInspector.tsx'
 import { WorkflowNodeCard, type CanvasNode } from './WorkflowNodeCard.tsx'
+import { WorkspacePickerModal, type WorkspacePickerMode } from './WorkspacePickerModal.tsx'
 import css from './NodeHarnessPage.module.css'
 
 /** Injected data and actions supplied by `src/client/index.ts`. */
@@ -78,6 +80,7 @@ export interface NodeHarnessInjected {
   readonly startRun: () => void
   readonly cancelRun: () => void
   readonly loadRun: (workflowSlug: string, runId: string) => void
+  readonly browseWorkspace: (dir?: string) => Promise<WorkspaceBrowseResult>
 }
 
 /** Complete props assembled by the `main` keyed slot renderer. */
@@ -190,6 +193,7 @@ export function NodeHarnessPage({
   startRun,
   cancelRun,
   loadRun,
+  browseWorkspace,
 }: NodeHarnessPageProps): ReactNode {
   const colorScheme = useTheme(snapshot => snapshot.active.colorScheme)
   const state = useHarness(snapshot => snapshot)
@@ -207,6 +211,21 @@ export function NodeHarnessPage({
   const [saveAsName, setSaveAsName] = useState('')
   const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null)
   const [measuredDims, setMeasuredDims] = useState<Record<string, { readonly width: number; readonly height: number }>>({})
+  const [pathPicker, setPathPicker] = useState<{
+    readonly nodeId: string
+    readonly key: string
+    readonly mode: WorkspacePickerMode
+    readonly initialPath: string
+  } | null>(null)
+
+  const handleOpenPathPicker = useCallback((
+    nodeId: string,
+    key: string,
+    mode: WorkspacePickerMode,
+    currentValue: string,
+  ): void => {
+    setPathPicker({ nodeId, key, mode, initialPath: currentValue })
+  }, [])
 
   const handleSetLang = useCallback((next: NodeHarnessUiLang): void => {
     setLang(next)
@@ -282,6 +301,7 @@ export function NodeHarnessPage({
           availableModels: state.availableModels,
           availableWorkflows: state.workflows,
           onParamChange: updateNodeParam,
+          onOpenPathPicker: handleOpenPathPicker,
           onDelete: deleteNode,
           onInspect: handleInspectNode,
         },
@@ -298,6 +318,7 @@ export function NodeHarnessPage({
     defsByType,
     effectiveModel,
     updateNodeParam,
+    handleOpenPathPicker,
     deleteNode,
     handleInspectNode,
   ])
@@ -1034,6 +1055,28 @@ export function NodeHarnessPage({
           />
         )}
       </div>
+
+      {pathPicker !== null && (
+        <WorkspacePickerModal
+          mode={pathPicker.mode}
+          initialPath={pathPicker.initialPath}
+          lang={lang}
+          browseWorkspace={browseWorkspace}
+          onSelect={(selectedRelPath) => {
+            updateNodeParam(pathPicker.nodeId, pathPicker.key, selectedRelPath)
+            // When the user browses for a file/folder on `input.document`, switch `sourceMode` automatically!
+            if (pathPicker.key === 'filePath') {
+              updateNodeParam(pathPicker.nodeId, 'sourceMode', 'file')
+            } else if (pathPicker.key === 'folderPath') {
+              updateNodeParam(pathPicker.nodeId, 'sourceMode', 'folder')
+            } else if (pathPicker.key === 'outputPath') {
+              updateNodeParam(pathPicker.nodeId, 'saveToFile', true)
+            }
+            setPathPicker(null)
+          }}
+          onClose={() => { setPathPicker(null) }}
+        />
+      )}
 
       {saveAsOpen && (
         <div className={css.modalBackdrop} onClick={() => { setSaveAsOpen(false) }}>

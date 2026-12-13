@@ -16,6 +16,7 @@ import { join, relative } from 'node:path'
 import type { NodeRegistry } from './registry.ts'
 import type {
   LiveRunState,
+  LoadedFolderFile,
   ModelRef,
   NodeEmbeddingRequest,
   NodeEmbeddingResponse,
@@ -134,6 +135,20 @@ export interface WorkflowRunHooks {
   readonly callLlm: (request: NodeLlmRequest) => Promise<NodeLlmResponse>
   readonly callEmbedding?: (request: NodeEmbeddingRequest) => Promise<NodeEmbeddingResponse>
   readonly readWorkspaceFile: (relativePath: string) => Promise<{ readonly absolutePath: string; readonly content: string }>
+  readonly readWorkspaceDocument?: (relativePath: string) => Promise<{
+    readonly absolutePath: string
+    readonly text: string
+    readonly format: string
+    readonly notes: readonly string[]
+  }>
+  readonly readWorkspaceFolder?: (
+    relativeDir: string,
+    options?: { readonly recursive?: boolean; readonly maxFiles?: number },
+  ) => Promise<{
+    readonly absoluteDir: string
+    readonly files: readonly LoadedFolderFile[]
+    readonly skippedCount: number
+  }>
   readonly writeWorkspaceFile: (relativePath: string, content: string) => Promise<{ readonly absolutePath: string; readonly bytes: number }>
   readonly listRecentRuns?: (workflowSlug?: string, limit?: number) => Promise<readonly RunHistoryEntry[]>
   readonly loadRunTrace?: (workflowSlug: string, runId: string) => Promise<LiveRunState>
@@ -423,6 +438,8 @@ export class WorkflowEngine {
         callLlm: hooks.callLlm,
         ...(hooks.callEmbedding !== undefined ? { callEmbedding: hooks.callEmbedding } : {}),
         readWorkspaceFile: hooks.readWorkspaceFile,
+        ...(hooks.readWorkspaceDocument !== undefined ? { readWorkspaceDocument: hooks.readWorkspaceDocument } : {}),
+        ...(hooks.readWorkspaceFolder !== undefined ? { readWorkspaceFolder: hooks.readWorkspaceFolder } : {}),
         writeWorkspaceFile: hooks.writeWorkspaceFile,
         ...(hooks.listRecentRuns !== undefined ? { listRecentRuns: hooks.listRecentRuns } : {}),
         ...(hooks.loadRunTrace !== undefined ? { loadRunTrace: hooks.loadRunTrace } : {}),
@@ -460,6 +477,8 @@ export class WorkflowEngine {
             callLlm: subCallLlm,
             ...(hooks.callEmbedding !== undefined ? { callEmbedding: hooks.callEmbedding } : {}),
             readWorkspaceFile: hooks.readWorkspaceFile,
+            ...(hooks.readWorkspaceDocument !== undefined ? { readWorkspaceDocument: hooks.readWorkspaceDocument } : {}),
+            ...(hooks.readWorkspaceFolder !== undefined ? { readWorkspaceFolder: hooks.readWorkspaceFolder } : {}),
             writeWorkspaceFile: hooks.writeWorkspaceFile,
             ...(hooks.listRecentRuns !== undefined ? { listRecentRuns: hooks.listRecentRuns } : {}),
             ...(hooks.loadRunTrace !== undefined ? { loadRunTrace: hooks.loadRunTrace } : {}),

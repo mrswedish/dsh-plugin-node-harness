@@ -76,7 +76,7 @@ export const metaTraceAnalyzerNode: NodeDefinition = {
     {
       key: 'saveProposalPath',
       label: 'Save proposal file (optional)',
-      type: 'text',
+      type: 'save-file',
       defaultValue: 'output/meta-harness-proposal.md',
       advanced: true,
     },
