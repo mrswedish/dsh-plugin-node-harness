@@ -18,6 +18,7 @@ import type {
   RichPreviewPayload,
   WorkflowListEntry,
 } from '../types.ts'
+import { CATEGORY_LABELS, translateUi, type NodeHarnessUiLang } from './locales.ts'
 import { RichPreviewBox } from './RichPreviewBox.tsx'
 import css from './NodeHarnessPage.module.css'
 
@@ -25,6 +26,7 @@ import css from './NodeHarnessPage.module.css'
 export interface CanvasNodeData extends Record<string, unknown> {
   readonly definition: NodeDefinitionSummary
   readonly label: string
+  readonly lang: NodeHarnessUiLang
   readonly params: Readonly<Record<string, unknown>>
   readonly status: NodeRunStatus
   readonly durationMs?: number
@@ -104,23 +106,28 @@ function statusLabel(
   status: NodeRunStatus,
   durationMs: number | undefined,
   liveStream: NodeLiveStream | undefined,
+  lang: NodeHarnessUiLang,
 ): string {
   switch (status) {
     case 'running': {
       const elapsed = liveStream?.elapsedMs ?? durationMs
       const suffix = elapsed !== undefined ? ` ${formatElapsed(elapsed)}` : ''
-      if (liveStream?.phase === 'thinking') return `● Thinking…${suffix}`
-      if (liveStream?.phase === 'generating') return `● Generating…${suffix}`
-      return `● Running…${suffix}`
+      if (liveStream?.phase === 'thinking') return `${lang === 'sv' ? '● Tänker…' : '● Thinking…'}${suffix}`
+      if (liveStream?.phase === 'generating') return `${lang === 'sv' ? '● Genererar…' : '● Generating…'}${suffix}`
+      return `${lang === 'sv' ? '● Kör…' : '● Running…'}${suffix}`
     }
     case 'success':
-      return durationMs !== undefined ? `Done · ${formatElapsed(durationMs)}` : 'Done'
+      return durationMs !== undefined
+        ? `${translateUi(lang, 'statusSuccess')} · ${formatElapsed(durationMs)}`
+        : translateUi(lang, 'statusSuccess')
     case 'fail':
-      return durationMs !== undefined ? `Failed · ${formatElapsed(durationMs)}` : 'Failed'
+      return durationMs !== undefined
+        ? `${translateUi(lang, 'statusFail')} · ${formatElapsed(durationMs)}`
+        : translateUi(lang, 'statusFail')
     case 'skipped':
-      return 'Skipped (inactive branch)'
+      return translateUi(lang, 'statusSkipped')
     case 'idle':
-      return 'Ready'
+      return translateUi(lang, 'statusIdle')
   }
 }
 
@@ -293,6 +300,7 @@ export const WorkflowNodeCard = memo(function WorkflowNodeCard({ id, data, selec
   const {
     definition,
     label,
+    lang,
     params,
     status,
     durationMs,
@@ -338,26 +346,31 @@ export const WorkflowNodeCard = memo(function WorkflowNodeCard({ id, data, selec
       />
       <div className={`${css.nodeHeader} ${categoryAccentClass(definition.category)}`}>
         <div className={css.nodeHeaderTop}>
-          <span className={css.nodeCategoryTag}>{definition.category}</span>
+          <span className={css.nodeCategoryTag}>{CATEGORY_LABELS[lang][definition.category]}</span>
           <div className={css.nodeHeaderActions}>
             <span className={`${css.nodeStatusPill} ${statusBadgeClass(status)}`}>
-              {statusLabel(status, durationMs, liveStream)}
+              {statusLabel(status, durationMs, liveStream, lang)}
             </span>
             <button
               type="button"
-              className={`${css.nodeMiniButton} nodrag`}
-              title="Inspect trace"
+              className={`${css.nodeMiniButton} nodrag nopan`}
+              title={translateUi(lang, 'inspectNode')}
+              onPointerDown={(event) => { event.stopPropagation() }}
+              onMouseDown={(event) => { event.stopPropagation() }}
               onClick={(event) => {
                 event.stopPropagation()
                 onInspect(id)
               }}
             >
-              Trace
+              {translateUi(lang, 'traceButton')}
             </button>
             <button
               type="button"
-              className={`${css.nodeMiniButton} ${css.nodeMiniDanger} nodrag`}
-              title="Delete node"
+              className={`${css.nodeMiniButton} ${css.nodeMiniDanger} nodrag nopan`}
+              title={translateUi(lang, 'deleteNode')}
+              aria-label={translateUi(lang, 'deleteNode')}
+              onPointerDown={(event) => { event.stopPropagation() }}
+              onMouseDown={(event) => { event.stopPropagation() }}
               onClick={(event) => {
                 event.stopPropagation()
                 onDelete(id)
@@ -453,7 +466,7 @@ export const WorkflowNodeCard = memo(function WorkflowNodeCard({ id, data, selec
                   setAdvancedOpen(prev => !prev)
                 }}
               >
-                <span>{`${advancedOpen ? '▾' : '▸'} Advanced (${String(advancedWidgets.length)})`}</span>
+                <span>{`${advancedOpen ? '▾' : '▸'} ${translateUi(lang, 'advancedLabel')} (${String(advancedWidgets.length)})`}</span>
               </button>
               {advancedOpen && (
                 <div className={css.advancedSection}>

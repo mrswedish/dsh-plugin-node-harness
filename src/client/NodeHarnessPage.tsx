@@ -9,6 +9,7 @@
 
 import {
   useCallback,
+  useEffect,
   useMemo,
   useRef,
   useState,
@@ -25,6 +26,7 @@ import {
   Controls,
   MiniMap,
   ReactFlow,
+  reconnectEdge,
   type Connection,
   type Edge,
   type EdgeChange,
@@ -45,6 +47,14 @@ import type {
   WorkflowNodeInstance,
 } from '../types.ts'
 import { isModelMismatch, resolveEffectiveModel, type NodeHarnessState } from './controller.ts'
+import {
+  CATEGORY_LABELS,
+  NODE_TYPE_I18N,
+  resolveLocalizedNodeTitle,
+  translateUi,
+  type NodeHarnessLocaleKey,
+  type NodeHarnessUiLang,
+} from './locales.ts'
 import { TraceInspector } from './TraceInspector.tsx'
 import { WorkflowNodeCard, type CanvasNode } from './WorkflowNodeCard.tsx'
 import css from './NodeHarnessPage.module.css'
@@ -145,6 +155,22 @@ interface AddNodeMenuState {
   readonly flowY: number
 }
 
+type CanvasContextMenuState =
+  | { readonly kind: 'node'; readonly nodeId: string; readonly x: number; readonly y: number }
+  | { readonly kind: 'edge'; readonly edgeId: string; readonly x: number; readonly y: number }
+
+const LANG_STORAGE_KEY = 'dsh-node-harness-lang'
+
+function readInitialLang(): NodeHarnessUiLang {
+  try {
+    const saved = window.localStorage.getItem(LANG_STORAGE_KEY)
+    if (saved === 'sv' || saved === 'en') return saved
+  } catch {
+    // Ignore storage restriction in private iframes.
+  }
+  return 'en'
+}
+
 /** Full-size visual workflow canvas page mounted inside DSH's `main` slot. */
 export function NodeHarnessPage({
   t,
@@ -169,14 +195,34 @@ export function NodeHarnessPage({
   const state = useHarness(snapshot => snapshot)
   const fileInputRef = useRef<HTMLInputElement | null>(null)
   const flowRef = useRef<ReactFlowInstance<CanvasNode, Edge> | null>(null)
+  const edgeReconnectSuccessful = useRef(true)
 
+  const [lang, setLang] = useState<NodeHarnessUiLang>(readInitialLang)
   const [inspectorOpen, setInspectorOpen] = useState(true)
   const [notesExpanded, setNotesExpanded] = useState(false)
   const [addMenu, setAddMenu] = useState<AddNodeMenuState | null>(null)
+  const [contextMenu, setContextMenu] = useState<CanvasContextMenuState | null>(null)
   const [nodeSearch, setNodeSearch] = useState('')
   const [saveAsOpen, setSaveAsOpen] = useState(false)
   const [saveAsName, setSaveAsName] = useState('')
+  const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null)
   const [measuredDims, setMeasuredDims] = useState<Record<string, { readonly width: number; readonly height: number }>>({})
+
+  const handleSetLang = useCallback((next: NodeHarnessUiLang): void => {
+    setLang(next)
+    try {
+      window.localStorage.setItem(LANG_STORAGE_KEY, next)
+    } catch {
+      // Ignore storage failures.
+    }
+  }, [])
+
+  const ui = useCallback((key: NodeHarnessLocaleKey, vars?: Readonly<Record<string, string>>): string => {
+    if (lang === 'sv') return translateUi('sv', key, vars)
+    return translateUi('en', key, vars)
+  }, [lang])
+  // Preserve DSH slot locale prop usage for type safety.
+  void t
 
   const effectiveModel = useMemo(() => resolveEffectiveModel(state), [state.sessionActiveModel, state.hostDefaultModel])
   const defsByType = useMemo(() => {
@@ -225,7 +271,8 @@ export function NodeHarnessPage({
         selected: state.selectedNodeId === node.id,
         data: {
           definition,
-          label: node.label ?? definition.title,
+          label: resolveLocalizedNodeTitle(node.type, node.label, definition.title, lang),
+          lang,
           params: node.params,
           status,
           ...(durationMs !== undefined ? { durationMs } : {}),
@@ -247,6 +294,7 @@ export function NodeHarnessPage({
     state.availableModels,
     state.workflows,
     measuredDims,
+    lang,
     defsByType,
     effectiveModel,
     updateNodeParam,
@@ -262,9 +310,12 @@ export function NodeHarnessPage({
       const def = sourceNode !== undefined ? defsByType.get(sourceNode.type) : undefined
       const sourcePort = def?.outputs.find(port => port.id === edge.sourceHandle)
       const isFailEdge = edge.sourceHandle === 'fail'
-      const stroke = isFailEdge
-        ? 'var(--dsw-alias-state-error-primary)'
-        : edgeColorForType(sourcePort?.type)
+      const isSelected = selectedEdgeId === edge.id
+      const stroke = isSelected
+        ? 'var(--dsw-alias-label-primary)'
+        : isFailEdge
+          ? 'var(--dsw-alias-state-error-primary)'
+          : edgeColorForType(sourcePort?.type)
       const sourceTrace = state.liveRun?.tracesByNodeId[edge.source]
       const activeBranch = sourceTrace?.activeOutputPorts.includes(edge.sourceHandle) ?? false
       const isRunning = state.liveRun?.status === 'running' && (
@@ -277,15 +328,18 @@ export function NodeHarnessPage({
         sourceHandle: edge.sourceHandle,
         target: edge.target,
         targetHandle: edge.targetHandle,
-        animated: isRunning || activeBranch,
+        selected: isSelected,
+        reconnectable: true,
+        interactionWidth: 24,
+        animated: isRunning || activeBranch || isSelected,
         style: {
           stroke,
-          strokeWidth: activeBranch ? 2.6 : 1.8,
-          opacity: sourceTrace !== undefined && !activeBranch ? 0.35 : 0.92,
+          strokeWidth: isSelected ? 3.4 : activeBranch ? 2.6 : 1.9,
+          opacity: isSelected ? 1 : sourceTrace !== undefined && !activeBranch ? 0.35 : 0.92,
         },
       }
     })
-  }, [state.workflow, state.liveRun, defsByType])
+  }, [state.workflow, state.liveRun, selectedEdgeId, defsByType])
 
   const handleNodesChange = useCallback((changes: NodeChange<CanvasNode>[]): void => {
     if (state.workflow === null) return
@@ -357,8 +411,33 @@ export function NodeHarnessPage({
     setGraphNodesAndEdges(nextNodes, nextEdges)
   }, [state.workflow, flowNodes, measuredDims, selectNode, setGraphNodesAndEdges])
 
+  const removeEdgeById = useCallback((edgeId: string): void => {
+    if (state.workflow === null) return
+    const nextEdges = state.workflow.edges.filter(edge => edge.id !== edgeId)
+    if (nextEdges.length === state.workflow.edges.length) return
+    setGraphNodesAndEdges(state.workflow.nodes, nextEdges)
+    setSelectedEdgeId(prev => (prev === edgeId ? null : prev))
+  }, [state.workflow, setGraphNodesAndEdges])
+
+  const disconnectAllNodeEdges = useCallback((nodeId: string): void => {
+    if (state.workflow === null) return
+    const nextEdges = state.workflow.edges.filter(edge => edge.source !== nodeId && edge.target !== nodeId)
+    setGraphNodesAndEdges(state.workflow.nodes, nextEdges)
+    setSelectedEdgeId(null)
+  }, [state.workflow, setGraphNodesAndEdges])
+
   const handleEdgesChange = useCallback((changes: EdgeChange<Edge>[]): void => {
     if (state.workflow === null) return
+    for (const change of changes) {
+      if (change.type === 'select') {
+        if (change.selected) {
+          setSelectedEdgeId(change.id)
+          selectNode(null)
+        } else {
+          setSelectedEdgeId(prev => (prev === change.id ? null : prev))
+        }
+      }
+    }
     const structural = changes.some(change => change.type === 'remove')
     if (!structural) return
     const remaining = applyEdgeChanges(changes, flowEdges)
@@ -370,11 +449,16 @@ export function NodeHarnessPage({
       targetHandle: edge.targetHandle ?? 'input',
     }))
     setGraphNodesAndEdges(state.workflow.nodes, nextEdges)
-  }, [state.workflow, flowEdges, setGraphNodesAndEdges])
+    setSelectedEdgeId(null)
+  }, [state.workflow, flowEdges, selectNode, setGraphNodesAndEdges])
 
   const handleConnect = useCallback((connection: Connection): void => {
     if (state.workflow === null) return
-    const created = addEdge(connection, flowEdges)
+    // Replace any existing edge entering the exact same target handle for smooth 1-drag rewiring.
+    const withoutDuplicateTarget = flowEdges.filter(edge => !(
+      edge.target === connection.target && edge.targetHandle === connection.targetHandle
+    ))
+    const created = addEdge(connection, withoutDuplicateTarget)
     const nextEdges: WorkflowEdgeInstance[] = created.map(edge => ({
       id: edge.id,
       source: edge.source,
@@ -383,7 +467,84 @@ export function NodeHarnessPage({
       targetHandle: edge.targetHandle ?? 'input',
     }))
     setGraphNodesAndEdges(state.workflow.nodes, nextEdges)
+    setSelectedEdgeId(null)
   }, [state.workflow, flowEdges, setGraphNodesAndEdges])
+
+  const handleReconnectStart = useCallback((): void => {
+    edgeReconnectSuccessful.current = false
+  }, [])
+
+  const handleReconnect = useCallback((oldEdge: Edge, newConnection: Connection): void => {
+    if (state.workflow === null) return
+    edgeReconnectSuccessful.current = true
+    const cleaned = flowEdges.filter(edge => (
+      edge.id === oldEdge.id
+      || !(edge.target === newConnection.target && edge.targetHandle === newConnection.targetHandle)
+    ))
+    const updated = reconnectEdge(oldEdge, newConnection, cleaned)
+    const nextEdges: WorkflowEdgeInstance[] = updated.map(edge => ({
+      id: edge.id,
+      source: edge.source,
+      sourceHandle: edge.sourceHandle ?? 'output',
+      target: edge.target,
+      targetHandle: edge.targetHandle ?? 'input',
+    }))
+    setGraphNodesAndEdges(state.workflow.nodes, nextEdges)
+    setSelectedEdgeId(null)
+  }, [state.workflow, flowEdges, setGraphNodesAndEdges])
+
+  const handleReconnectEnd = useCallback((_event: MouseEvent | TouchEvent, edge: Edge): void => {
+    if (!edgeReconnectSuccessful.current) {
+      // ComfyUI-style: dropping a dragged wire endpoint onto empty canvas disconnects it.
+      removeEdgeById(edge.id)
+    }
+    edgeReconnectSuccessful.current = true
+  }, [removeEdgeById])
+
+  const handleNodeContextMenu = useCallback((event: ReactMouseEvent, node: CanvasNode): void => {
+    event.preventDefault()
+    selectNode(node.id)
+    setSelectedEdgeId(null)
+    setAddMenu(null)
+    const bounds = event.currentTarget.closest(`.${css.canvasContainer ?? ''}`)?.getBoundingClientRect()
+    const x = bounds !== undefined ? event.clientX - bounds.left : event.clientX
+    const y = bounds !== undefined ? event.clientY - bounds.top : event.clientY
+    setContextMenu({ kind: 'node', nodeId: node.id, x, y })
+  }, [selectNode])
+
+  const handleEdgeContextMenu = useCallback((event: ReactMouseEvent, edge: Edge): void => {
+    event.preventDefault()
+    setSelectedEdgeId(edge.id)
+    selectNode(null)
+    setAddMenu(null)
+    const bounds = event.currentTarget.closest(`.${css.canvasContainer ?? ''}`)?.getBoundingClientRect()
+    const x = bounds !== undefined ? event.clientX - bounds.left : event.clientX
+    const y = bounds !== undefined ? event.clientY - bounds.top : event.clientY
+    setContextMenu({ kind: 'edge', edgeId: edge.id, x, y })
+  }, [selectNode])
+
+  // Reliable keyboard delete for selected edge or selected node (ignoring text inputs).
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.key !== 'Backspace' && event.key !== 'Delete') return
+      const target = event.target as HTMLElement | null
+      if (
+        target !== null
+        && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable)
+      ) {
+        return
+      }
+      if (selectedEdgeId !== null) {
+        event.preventDefault()
+        removeEdgeById(selectedEdgeId)
+      } else if (state.selectedNodeId !== null) {
+        event.preventDefault()
+        deleteNode(state.selectedNodeId)
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => { window.removeEventListener('keydown', onKeyDown) }
+  }, [selectedEdgeId, state.selectedNodeId, removeEdgeById, deleteNode])
 
   const openAddMenuAtToolbar = useCallback((): void => {
     const center = flowRef.current?.screenToFlowPosition({ x: window.innerWidth * 0.45, y: window.innerHeight * 0.42 })
@@ -427,27 +588,39 @@ export function NodeHarnessPage({
 
   const filteredGroupedNodes = useMemo(() => {
     const query = nodeSearch.trim().toLowerCase()
-    const matches = state.nodeDefinitions.filter((def) => {
+    const localized = state.nodeDefinitions.map((def) => {
+      const localizedEntry = NODE_TYPE_I18N[lang][def.type]
+      return {
+        ...def,
+        displayTitle: localizedEntry?.title ?? def.title,
+        displayDescription: localizedEntry?.description ?? def.description,
+        displayCategory: CATEGORY_LABELS[lang][def.category],
+      }
+    })
+    const matches = localized.filter((def) => {
       if (query.length === 0) return true
       return (
-        def.title.toLowerCase().includes(query)
+        def.displayTitle.toLowerCase().includes(query)
+        || def.title.toLowerCase().includes(query)
+        || def.displayCategory.toLowerCase().includes(query)
         || def.category.toLowerCase().includes(query)
-        || def.description.toLowerCase().includes(query)
+        || def.displayDescription.toLowerCase().includes(query)
         || def.type.toLowerCase().includes(query)
       )
     })
     return CATEGORY_ORDER
       .map(category => ({
         category,
+        categoryLabel: CATEGORY_LABELS[lang][category],
         items: matches.filter(def => def.category === category),
       }))
       .filter(group => group.items.length > 0)
-  }, [state.nodeDefinitions, nodeSearch])
+  }, [state.nodeDefinitions, nodeSearch, lang])
 
   if (state.phase === 'loading' && state.workflow === null) {
     return (
       <div className={css.pageRoot}>
-        <div className={css.centerMessage}>{t('loading')}</div>
+        <div className={css.centerMessage}>{ui('loading')}</div>
       </div>
     )
   }
@@ -457,7 +630,7 @@ export function NodeHarnessPage({
       <div className={css.pageRoot}>
         <div className={css.centerMessage}>
           <p>{state.error ?? 'Failed to load Node Harness'}</p>
-          <button type="button" className={css.primaryButton} onClick={retry}>{t('retry')}</button>
+          <button type="button" className={css.primaryButton} onClick={retry}>{ui('retry')}</button>
         </div>
       </div>
     )
@@ -478,7 +651,7 @@ export function NodeHarnessPage({
             <div className={css.workflowTitleRow}>
               <h1 className={css.workflowName}>{workflow.manifest.name}</h1>
               <span className={css.versionPill}>{`v${workflow.manifest.version}`}</span>
-              {state.dirty && <span className={css.dirtyPill}>{t('unsavedChanges')}</span>}
+              {state.dirty && <span className={css.dirtyPill}>{ui('unsavedChanges')}</span>}
             </div>
             <p className={css.workflowDescription}>{workflow.manifest.description}</p>
           </div>
@@ -486,22 +659,38 @@ export function NodeHarnessPage({
           <div className={css.modelBadgesBlock}>
             <div className={css.badgeRow}>
               <span className={css.targetModelBadge}>
-                {t('optimizedFor', { model: workflow.manifest.targetModel.optimizedForModel })}
+                {ui('optimizedFor', { model: workflow.manifest.targetModel.optimizedForModel })}
               </span>
               <span className={css.activeModelBadge}>
-                {t('runningWith', { model: `${effectiveModel.provider}/${effectiveModel.model}` })}
+                {ui('runningWith', { model: `${effectiveModel.provider}/${effectiveModel.model}` })}
               </span>
               <button
                 type="button"
                 className={css.subtleButton}
                 onClick={() => { setNotesExpanded(prev => !prev) }}
               >
-                {t('toggleNotes')}
+                {ui('toggleNotes')}
               </button>
+              <div className={css.langSwitcher} role="group" aria-label="Language">
+                <button
+                  type="button"
+                  className={`${css.langButton} ${lang === 'en' ? css.langButtonActive : ''}`}
+                  onClick={() => { handleSetLang('en') }}
+                >
+                  EN
+                </button>
+                <button
+                  type="button"
+                  className={`${css.langButton} ${lang === 'sv' ? css.langButtonActive : ''}`}
+                  onClick={() => { handleSetLang('sv') }}
+                >
+                  SV
+                </button>
+              </div>
             </div>
             {mismatch && (
               <div className={css.mismatchWarning} role="status">
-                {t('modelMismatch', {
+                {ui('modelMismatch', {
                   expected: workflow.manifest.targetModel.optimizedForModel,
                   actual: `${effectiveModel.provider}/${effectiveModel.model}`,
                 })}
@@ -513,11 +702,11 @@ export function NodeHarnessPage({
         {notesExpanded && (
           <div className={css.optimizationNotesDrawer}>
             <div className={css.notesDrawerLine}>
-              <strong>{`${t('optimizationNotesTitle')}: `}</strong>
+              <strong>{`${ui('optimizationNotesTitle')}: `}</strong>
               <span>{workflow.manifest.targetModel.optimizationNotes}</span>
             </div>
             <div className={css.notesDrawerLine}>
-              <strong>{`${t('compatibleFamilies')}: `}</strong>
+              <strong>{`${ui('compatibleFamilies')}: `}</strong>
               <span>{workflow.manifest.targetModel.compatibleFamilies.join(', ')}</span>
             </div>
           </div>
@@ -526,11 +715,13 @@ export function NodeHarnessPage({
         <div className={css.toolbar}>
           <div className={css.toolbarGroup}>
             <label className={css.toolbarSelectWrap}>
-              <span className={css.toolbarLabel}>{t('workflowSelectLabel')}</span>
+              <span className={css.toolbarLabel}>{ui('workflowSelectLabel')}</span>
               <select
                 className={css.toolbarSelect}
                 value={workflow.id}
                 onChange={(event: ChangeEvent<HTMLSelectElement>) => {
+                  setSelectedEdgeId(null)
+                  setContextMenu(null)
                   loadWorkflow(event.target.value)
                 }}
               >
@@ -546,24 +737,24 @@ export function NodeHarnessPage({
             </label>
 
             <button type="button" className={css.toolbarButton} disabled={state.saving} onClick={saveWorkflow}>
-              {state.saving ? t('saving') : t('save')}
+              {state.saving ? ui('saving') : ui('save')}
             </button>
             <button
               type="button"
               className={css.toolbarButton}
               onClick={() => {
-                setSaveAsName(`${workflow.manifest.name} (Copy)`)
+                setSaveAsName(`${workflow.manifest.name} (${ui('copyLabel')})`)
                 setSaveAsOpen(true)
               }}
             >
-              {t('saveAs')}
+              {ui('saveAs')}
             </button>
             <button
               type="button"
               className={css.toolbarButton}
               onClick={() => { fileInputRef.current?.click() }}
             >
-              {t('importJson')}
+              {ui('importJson')}
             </button>
             <input
               ref={fileInputRef}
@@ -573,18 +764,38 @@ export function NodeHarnessPage({
               onChange={handleImportFile}
             />
             <button type="button" className={css.toolbarButton} onClick={handleExportJson}>
-              {t('exportJson')}
+              {ui('exportJson')}
             </button>
           </div>
 
           <div className={css.toolbarGroup}>
             <button type="button" className={css.toolbarButton} onClick={openAddMenuAtToolbar}>
-              {`+ ${t('addNode')}`}
+              {`+ ${ui('addNode')}`}
             </button>
+
+            {selectedEdgeId !== null && (
+              <button
+                type="button"
+                className={css.dangerSubtleButton}
+                onClick={() => { removeEdgeById(selectedEdgeId) }}
+              >
+                {ui('disconnectWire')}
+              </button>
+            )}
+
+            {selectedEdgeId === null && selectedNode !== null && (
+              <button
+                type="button"
+                className={css.dangerSubtleButton}
+                onClick={() => { deleteNode(selectedNode.id) }}
+              >
+                {ui('deleteNode')}
+              </button>
+            )}
 
             <select
               className={css.toolbarSelectCompact}
-              aria-label={t('runHistory')}
+              aria-label={ui('runHistory')}
               value={state.liveRun ? `${state.liveRun.workflowSlug}::${state.liveRun.runId}` : ''}
               onChange={(event: ChangeEvent<HTMLSelectElement>) => {
                 const raw = event.target.value
@@ -593,7 +804,7 @@ export function NodeHarnessPage({
                 if (slug && runId) loadRun(slug, runId)
               }}
             >
-              <option value="">{state.recentRuns.length > 0 ? `${t('runHistory')} (${String(state.recentRuns.length)})` : t('noRunsYet')}</option>
+              <option value="">{state.recentRuns.length > 0 ? `${ui('runHistory')} (${String(state.recentRuns.length)})` : ui('noRunsYet')}</option>
               {state.recentRuns.map(run => (
                 <option key={`${run.workflowSlug}::${run.runId}`} value={`${run.workflowSlug}::${run.runId}`}>
                   {`${run.status.toUpperCase()} · ${run.workflowName} · ${run.runId}`}
@@ -606,7 +817,7 @@ export function NodeHarnessPage({
               className={css.toolbarButton}
               onClick={() => { void flowRef.current?.fitView({ padding: 0.16, duration: 250 }) }}
             >
-              {t('fitView')}
+              {ui('fitView')}
             </button>
 
             <button
@@ -614,16 +825,16 @@ export function NodeHarnessPage({
               className={`${css.toolbarButton} ${inspectorOpen ? css.toolbarButtonActive : ''}`}
               onClick={() => { setInspectorOpen(prev => !prev) }}
             >
-              {t('toggleInspector')}
+              {ui('toggleInspector')}
             </button>
 
             {isRunning ? (
               <button type="button" className={css.dangerButton} onClick={cancelRun}>
-                {t('stopRun')}
+                {ui('stopRun')}
               </button>
             ) : (
               <button type="button" className={css.primaryButton} onClick={startRun}>
-                {t('runWorkflow')}
+                {ui('runWorkflow')}
               </button>
             )}
           </div>
@@ -635,7 +846,7 @@ export function NodeHarnessPage({
             {state.notice !== null && <span className={css.noticeBanner}>{state.notice}</span>}
             {state.liveRun?.summary !== undefined && (
               <span className={css.runSummaryBanner}>
-                {t('runStatusSummary', {
+                {ui('runStatusSummary', {
                   status: state.liveRun.summary.status.toUpperCase(),
                   duration: String(state.liveRun.summary.totalDurationMs),
                   tokens: String(state.liveRun.summary.tokenUsage.totalTokens),
@@ -652,6 +863,7 @@ export function NodeHarnessPage({
           className={css.canvasContainer}
           onClick={() => {
             if (addMenu !== null) setAddMenu(null)
+            if (contextMenu !== null) setContextMenu(null)
           }}
         >
           <ReactFlow<CanvasNode, Edge>
@@ -663,8 +875,36 @@ export function NodeHarnessPage({
             onNodesChange={handleNodesChange}
             onEdgesChange={handleEdgesChange}
             onConnect={handleConnect}
-            onNodeClick={(_event, node) => { selectNode(node.id) }}
-            onPaneContextMenu={handlePaneContextMenu}
+            edgesReconnectable
+            reconnectRadius={24}
+            onReconnectStart={handleReconnectStart}
+            onReconnect={handleReconnect}
+            onReconnectEnd={handleReconnectEnd}
+            deleteKeyCode={['Backspace', 'Delete']}
+            onNodeClick={(_event, node) => {
+              selectNode(node.id)
+              setSelectedEdgeId(null)
+              setContextMenu(null)
+            }}
+            onEdgeClick={(_event, edge) => {
+              setSelectedEdgeId(edge.id)
+              selectNode(null)
+              setContextMenu(null)
+            }}
+            onEdgeDoubleClick={(_event, edge) => {
+              removeEdgeById(edge.id)
+            }}
+            onPaneClick={() => {
+              selectNode(null)
+              setSelectedEdgeId(null)
+              setContextMenu(null)
+            }}
+            onPaneContextMenu={(event) => {
+              setContextMenu(null)
+              handlePaneContextMenu(event)
+            }}
+            onNodeContextMenu={handleNodeContextMenu}
+            onEdgeContextMenu={handleEdgeContextMenu}
             fitView
             fitViewOptions={{ padding: 0.16 }}
             minZoom={0.2}
@@ -686,6 +926,60 @@ export function NodeHarnessPage({
             />
           </ReactFlow>
 
+          {contextMenu !== null && (
+            <div
+              className={css.contextMenu}
+              style={{ left: `${String(contextMenu.x)}px`, top: `${String(contextMenu.y)}px` }}
+              onClick={(event) => { event.stopPropagation() }}
+            >
+              {contextMenu.kind === 'edge' ? (
+                <button
+                  type="button"
+                  className={`${css.contextMenuItem} ${css.contextMenuDanger}`}
+                  onClick={() => {
+                    removeEdgeById(contextMenu.edgeId)
+                    setContextMenu(null)
+                  }}
+                >
+                  {ui('disconnectWire')}
+                </button>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    className={css.contextMenuItem}
+                    onClick={() => {
+                      handleInspectNode(contextMenu.nodeId)
+                      setContextMenu(null)
+                    }}
+                  >
+                    {ui('inspectNode')}
+                  </button>
+                  <button
+                    type="button"
+                    className={css.contextMenuItem}
+                    onClick={() => {
+                      disconnectAllNodeEdges(contextMenu.nodeId)
+                      setContextMenu(null)
+                    }}
+                  >
+                    {ui('disconnectAllWires')}
+                  </button>
+                  <button
+                    type="button"
+                    className={`${css.contextMenuItem} ${css.contextMenuDanger}`}
+                    onClick={() => {
+                      deleteNode(contextMenu.nodeId)
+                      setContextMenu(null)
+                    }}
+                  >
+                    {ui('deleteNode')}
+                  </button>
+                </>
+              )}
+            </div>
+          )}
+
           {addMenu !== null && (
             <div
               className={css.addNodeMenu}
@@ -695,18 +989,18 @@ export function NodeHarnessPage({
               <input
                 type="text"
                 className={css.addNodeSearch}
-                placeholder={t('searchNodesPlaceholder')}
+                placeholder={ui('searchNodesPlaceholder')}
                 value={nodeSearch}
                 autoFocus
                 onChange={(event: ChangeEvent<HTMLInputElement>) => { setNodeSearch(event.target.value) }}
               />
               <div className={css.addNodeList}>
                 {filteredGroupedNodes.length === 0 ? (
-                  <div className={css.addNodeEmpty}>{t('noMatchingNodes')}</div>
+                  <div className={css.addNodeEmpty}>{ui('noMatchingNodes')}</div>
                 ) : (
                   filteredGroupedNodes.map(group => (
                     <div key={group.category} className={css.addNodeGroup}>
-                      <div className={css.addNodeCategory}>{group.category}</div>
+                      <div className={css.addNodeCategory}>{group.categoryLabel}</div>
                       {group.items.map(def => (
                         <button
                           key={def.type}
@@ -717,8 +1011,8 @@ export function NodeHarnessPage({
                             setAddMenu(null)
                           }}
                         >
-                          <span className={css.addNodeItemTitle}>{def.title}</span>
-                          <span className={css.addNodeItemDesc}>{def.description}</span>
+                          <span className={css.addNodeItemTitle}>{def.displayTitle}</span>
+                          <span className={css.addNodeItemDesc}>{def.displayDescription}</span>
                         </button>
                       ))}
                     </div>
@@ -731,7 +1025,7 @@ export function NodeHarnessPage({
 
         {inspectorOpen && (
           <TraceInspector
-            t={t}
+            t={ui}
             workflow={workflow}
             selectedNode={selectedNode}
             liveRun={state.liveRun}
@@ -744,8 +1038,8 @@ export function NodeHarnessPage({
       {saveAsOpen && (
         <div className={css.modalBackdrop} onClick={() => { setSaveAsOpen(false) }}>
           <div className={css.modalDialog} onClick={(event) => { event.stopPropagation() }}>
-            <h2 className={css.modalTitle}>{t('saveAs')}</h2>
-            <p className={css.modalHint}>{t('saveAsPrompt')}</p>
+            <h2 className={css.modalTitle}>{ui('saveAs')}</h2>
+            <p className={css.modalHint}>{ui('saveAsPrompt')}</p>
             <input
               type="text"
               className={css.widgetInput}
@@ -760,7 +1054,7 @@ export function NodeHarnessPage({
             />
             <div className={css.modalActions}>
               <button type="button" className={css.toolbarButton} onClick={() => { setSaveAsOpen(false) }}>
-                Cancel
+                {lang === 'sv' ? 'Avbryt' : 'Cancel'}
               </button>
               <button
                 type="button"
@@ -771,7 +1065,7 @@ export function NodeHarnessPage({
                   setSaveAsOpen(false)
                 }}
               >
-                {t('save')}
+                {ui('save')}
               </button>
             </div>
           </div>

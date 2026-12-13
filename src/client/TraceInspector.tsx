@@ -6,7 +6,6 @@
  */
 
 import { useState, type ChangeEvent, type ReactNode } from 'react'
-import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {
   LiveRunState,
   NodeLiveStream,
@@ -15,11 +14,14 @@ import type {
   WorkflowManifest,
   WorkflowNodeInstance,
 } from '../types.ts'
+import type { NodeHarnessLocaleKey } from './locales.ts'
 import { RichPreviewBox } from './RichPreviewBox.tsx'
 import css from './NodeHarnessPage.module.css'
 
+type LocalTranslateFn = (key: NodeHarnessLocaleKey, vars?: Readonly<Record<string, string>>) => string
+
 export interface TraceInspectorProps {
-  readonly t: TranslateNS<'nodeHarness'>
+  readonly t: LocalTranslateFn
   readonly workflow: WorkflowDocument
   readonly selectedNode: WorkflowNodeInstance | null
   readonly liveRun: LiveRunState | null
@@ -38,7 +40,7 @@ function stringifyPretty(value: unknown): string {
   }
 }
 
-function renderTraceBody(trace: NodeTraceRecord, runDir: string, t: TranslateNS<'nodeHarness'>): ReactNode {
+function renderTraceBody(trace: NodeTraceRecord, runDir: string, t: LocalTranslateFn): ReactNode {
   return (
     <div className={css.inspectorBody}>
       <div className={css.traceMetricsGrid}>
@@ -175,7 +177,7 @@ function renderTraceBody(trace: NodeTraceRecord, runDir: string, t: TranslateNS<
   )
 }
 
-function renderLiveStreamBody(stream: NodeLiveStream, t: TranslateNS<'nodeHarness'>): ReactNode {
+function renderLiveStreamBody(stream: NodeLiveStream, t: LocalTranslateFn): ReactNode {
   const phaseText = stream.phase === 'thinking'
     ? '● LIVE · Thinking / Reasoning…'
     : stream.phase === 'generating'

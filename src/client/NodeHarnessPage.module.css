@@ -1273,3 +1273,78 @@
   gap: 8px;
   margin-top: 4px;
 }
+
+.dangerSubtleButton {
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 6px;
+  border: 0.5px solid var(--dsw-alias-state-error-primary);
+  background-color: var(--dsw-alias-interactive-bg-hover-danger);
+  color: var(--dsw-alias-state-error-primary);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.langSwitcher {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 6px;
+  border: 0.5px solid var(--dsw-alias-border-l3);
+  background-color: var(--dsw-alias-bg-base);
+  overflow: hidden;
+}
+
+.langButton {
+  height: 22px;
+  padding: 0 7px;
+  border: 0;
+  background-color: transparent;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 10px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.langButtonActive {
+  background-color: var(--dsw-alias-state-business-primary);
+  color: var(--dsw-alias-label-on-color);
+}
+
+.contextMenu {
+  position: absolute;
+  z-index: 45;
+  min-width: 170px;
+  padding: 4px;
+  border-radius: 8px;
+  background-color: var(--dsw-alias-bg-layer-1);
+  border: 1px solid var(--dsw-alias-border-l3);
+  box-shadow: var(--dsw-elevation-prominent);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.contextMenuItem {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  text-align: left;
+  padding: 6px 10px;
+  border-radius: 5px;
+  border: 0;
+  background-color: transparent;
+  color: var(--dsw-alias-label-primary);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .contextMenuItem:hover {
+    background-color: var(--dsw-alias-interactive-bg-hover);
+  }
+}
+
+.contextMenuDanger {
+  color: var(--dsw-alias-state-error-primary);
+}
