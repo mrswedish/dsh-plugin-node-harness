@@ -176,6 +176,7 @@ export function NodeHarnessPage({
   const [nodeSearch, setNodeSearch] = useState('')
   const [saveAsOpen, setSaveAsOpen] = useState(false)
   const [saveAsName, setSaveAsName] = useState('')
+  const [measuredDims, setMeasuredDims] = useState<Record<string, { readonly width: number; readonly height: number }>>({})
 
   const effectiveModel = useMemo(() => resolveEffectiveModel(state), [state.sessionActiveModel, state.hostDefaultModel])
   const defsByType = useMemo(() => {
@@ -207,12 +208,16 @@ export function NodeHarnessPage({
       const preview = state.liveRun?.tracesByNodeId[node.id]?.preview
       const defaultWidth = node.type === 'output.rich_viewer' ? 420 : 320
       const resolvedWidth = node.width ?? defaultWidth
+      const measured = measuredDims[node.id]
       return {
         id: node.id,
         type: 'workflowNode',
         position: { x: node.position.x, y: node.position.y },
         width: resolvedWidth,
         ...(node.height !== undefined ? { height: node.height } : {}),
+        initialWidth: resolvedWidth,
+        initialHeight: node.height ?? 280,
+        ...(measured !== undefined ? { measured } : {}),
         style: {
           width: resolvedWidth,
           ...(node.height !== undefined ? { height: node.height } : {}),
@@ -241,6 +246,7 @@ export function NodeHarnessPage({
     state.selectedNodeId,
     state.availableModels,
     state.workflows,
+    measuredDims,
     defsByType,
     effectiveModel,
     updateNodeParam,
@@ -283,6 +289,31 @@ export function NodeHarnessPage({
 
   const handleNodesChange = useCallback((changes: NodeChange<CanvasNode>[]): void => {
     if (state.workflow === null) return
+
+    // Record DOM-measured dimensions from React Flow's ResizeObserver so MiniMap
+    // always renders accurate node rectangles in controlled-nodes mode.
+    const nextMeasured: Record<string, { readonly width: number; readonly height: number }> = {}
+    let hasMeasuredUpdate = false
+    for (const change of changes) {
+      if (
+        change.type === 'dimensions'
+        && change.dimensions !== undefined
+        && change.dimensions.width > 0
+        && change.dimensions.height > 0
+      ) {
+        const w = Math.round(change.dimensions.width)
+        const h = Math.round(change.dimensions.height)
+        const prev = measuredDims[change.id]
+        if (prev === undefined || prev.width !== w || prev.height !== h) {
+          nextMeasured[change.id] = { width: w, height: h }
+          hasMeasuredUpdate = true
+        }
+      }
+    }
+    if (hasMeasuredUpdate) {
+      setMeasuredDims(prev => ({ ...prev, ...nextMeasured }))
+    }
+
     const nextFlowNodes = applyNodeChanges(changes, flowNodes)
     const structuralOrResize = changes.some(change => (
       change.type === 'position'
@@ -324,7 +355,7 @@ export function NodeHarnessPage({
     const keptIds = new Set(nextNodes.map(node => node.id))
     const nextEdges = state.workflow.edges.filter(edge => keptIds.has(edge.source) && keptIds.has(edge.target))
     setGraphNodesAndEdges(nextNodes, nextEdges)
-  }, [state.workflow, flowNodes, selectNode, setGraphNodesAndEdges])
+  }, [state.workflow, flowNodes, measuredDims, selectNode, setGraphNodesAndEdges])
 
   const handleEdgesChange = useCallback((changes: EdgeChange<Edge>[]): void => {
     if (state.workflow === null) return
