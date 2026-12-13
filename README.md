@@ -180,7 +180,17 @@ Node Harness is designed to drop cleanly into any local clone of [`deepseek-harn
 - `pnpm` (`11.x`)
 - A local clone of `deepseek-harness`
 
-### Option A — One-Command Install Script
+### Option 0 — DeepSeek Harness Desktop App (1-Click `.tgz` Bundle)
+
+Want to install Node Harness directly into an already-installed **DeepSeek Harness Desktop** app (macOS / Windows / Linux) without cloning `deepseek-harness`?
+
+1. Download `deepseek-ai-dsh-plugin-node-harness-<version>.tgz` from [GitHub Releases](https://github.com/mrswedish/dsh-plugin-node-harness/releases) (or copy its direct `.tgz` download URL).
+2. Open DeepSeek Harness Desktop → **Plugins** → **Install**, and paste either:
+   - the direct `https://.../*.tgz` release URL, **or**
+   - the absolute local path to the downloaded `.tgz` file.
+3. DSH Desktop installs the prebuilt Host + Client bundle (`lib/index.js` + `lib/client.js`, with `@xyflow/react` bundled inside and `engines.dsh: ">=0.2.0-alpha.0 <1.0.0"`) and activates `cordis.patch.yml` automatically.
+
+### Option A — One-Command Install Script (Source Monorepo)
 
 ```bash
 git clone https://github.com/mrswedish/dsh-plugin-node-harness.git
