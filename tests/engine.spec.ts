@@ -136,7 +136,10 @@ describe('Node Harness engine, gates, and Meta-Harness trace logging', () => {
     expect(list.map(item => item.id)).toEqual([
       'doc-classify-benchmark-suite',
       'doc-classify-contrastive-baseline',
+      'doc-classify-hybrid-cascade',
       'doc-triage-classifier',
+      'embedding-ab-compare',
+      'llm-model-ab-compare',
       'meta-harness-meeting-pipeline',
       'simple-assistant-router',
       'transparent-meeting-summarizer',

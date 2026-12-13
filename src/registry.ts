@@ -1,14 +1,17 @@
 /**
  * Typed Node Registry for `@deepseek-ai/dsh-plugin-node-harness`.
- * Registers all 22 Step-1, Meta-Harness, learning-loop, benchmark, and preview nodes.
+ * Registers all 26 Step-1, Meta-Harness, embedding, decision-cascade, benchmark, and preview nodes.
  */
 
 import type { NodeDefinition, NodeDefinitionSummary } from './types.ts'
 import { inputDocumentNode } from './nodes/input-document.ts'
 import { textPreprocessorNode } from './nodes/text-preprocessor.ts'
 import { tfidfRetrieverNode } from './nodes/tfidf-retriever.ts'
+import { embeddingRetrieverNode } from './nodes/embedding-retriever.ts'
 import { promptBuilderNode } from './nodes/prompt-builder.ts'
 import { lexicalRouterNode } from './nodes/lexical-router.ts'
+import { embeddingClassifierNode } from './nodes/embedding-classifier.ts'
+import { decisionModelNode } from './nodes/decision-model.ts'
 import { branchMergeNode } from './nodes/branch-merge.ts'
 import { mapReduceChunksNode } from './nodes/map-reduce-chunks.ts'
 import { llmModelRunnerNode } from './nodes/llm-runner.ts'
@@ -21,6 +24,7 @@ import { deterministicScorerNode } from './nodes/deterministic-scorer.ts'
 import { llmJudgeNode } from './nodes/llm-judge.ts'
 import { datasetBatchRunnerNode } from './nodes/dataset-batch-runner.ts'
 import { workflowBenchmarkNode } from './nodes/workflow-benchmark.ts'
+import { paretoCompareNode } from './nodes/pareto-compare.ts'
 import { abCompareNode } from './nodes/ab-compare.ts'
 import { exampleHarvesterNode } from './nodes/example-harvester.ts'
 import { metaTraceAnalyzerNode } from './nodes/meta-trace-analyzer.ts'
@@ -83,7 +87,7 @@ export class NodeRegistry {
 }
 
 /**
- * Create a registry pre-populated with all 22 Step-1, Meta-Harness, learning-loop, benchmark, and preview nodes.
+ * Create a registry pre-populated with all 26 Step-1, Meta-Harness, embedding, decision-cascade, benchmark, and preview nodes.
  * @returns complete default node registry.
  */
 export function createDefaultNodeRegistry(): NodeRegistry {
@@ -91,8 +95,11 @@ export function createDefaultNodeRegistry(): NodeRegistry {
   registry.register(inputDocumentNode)
   registry.register(textPreprocessorNode)
   registry.register(tfidfRetrieverNode)
+  registry.register(embeddingRetrieverNode)
   registry.register(promptBuilderNode)
   registry.register(lexicalRouterNode)
+  registry.register(embeddingClassifierNode)
+  registry.register(decisionModelNode)
   registry.register(branchMergeNode)
   registry.register(mapReduceChunksNode)
   registry.register(llmModelRunnerNode)
@@ -105,6 +112,7 @@ export function createDefaultNodeRegistry(): NodeRegistry {
   registry.register(llmJudgeNode)
   registry.register(datasetBatchRunnerNode)
   registry.register(workflowBenchmarkNode)
+  registry.register(paretoCompareNode)
   registry.register(abCompareNode)
   registry.register(exampleHarvesterNode)
   registry.register(metaTraceAnalyzerNode)

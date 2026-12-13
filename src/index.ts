@@ -30,6 +30,8 @@ import type {
   LiveRunState,
   ModelCatalogOption,
   ModelRef,
+  NodeEmbeddingRequest,
+  NodeEmbeddingResponse,
   NodeHarnessBootstrap,
   NodeLlmRequest,
   NodeLlmResponse,
@@ -43,7 +45,10 @@ export {
   BUILTIN_WORKFLOWS,
   DOC_CLASSIFY_BENCHMARK_SUITE,
   DOC_CLASSIFY_CONTRASTIVE_BASELINE,
+  DOC_CLASSIFY_HYBRID_CASCADE,
   DOC_TRIAGE_CLASSIFIER,
+  EMBEDDING_MODEL_AB_COMPARE,
+  LLM_MODEL_AB_COMPARE,
   META_HARNESS_MEETING_PIPELINE,
   SIMPLE_ASSISTANT_ROUTER,
   TRANSPARENT_MEETING_SUMMARIZER,
@@ -323,6 +328,95 @@ async function invokeOllamaNoThink(
     throw error
   } finally {
     watchdog.dispose()
+  }
+}
+
+/**
+ * Call local Ollama `/api/embed` (default) or an OpenAI-compatible `/v1/embeddings`
+ * endpoint to obtain dense vectors for hybrid retrieval and zero-LLM classification.
+ */
+async function invokeEmbedding(
+  ctx: Context,
+  request: NodeEmbeddingRequest,
+  signal: AbortSignal,
+): Promise<NodeEmbeddingResponse> {
+  const startedMs = Date.now()
+  const model = request.model.trim()
+  if (model.length === 0) {
+    throw new Error('Embedding model name must be non-empty.')
+  }
+  if (request.texts.length === 0) {
+    return { provider: request.provider ?? 'ollama', model, vectors: [], dimensions: 0, durationMs: 0 }
+  }
+
+  const provider = request.provider?.trim() || 'ollama'
+  const explicitBase = request.baseUrl?.trim()
+  const ollamaRoot = explicitBase !== undefined && explicitBase.length > 0
+    ? explicitBase.replace(/\/v1\/?$/u, '').replace(/\/+$/u, '')
+    : (resolveOllamaBaseUrl(ctx, provider) ?? resolveOllamaBaseUrl(ctx, 'ollama') ?? 'http://127.0.0.1:11434')
+
+  const useOpenAiFormat = explicitBase !== undefined && /\/v1\/?$/u.test(explicitBase) && !provider.toLowerCase().includes('ollama')
+
+  if (useOpenAiFormat) {
+    const endpoint = `${ollamaRoot}/v1/embeddings`
+    const response = await fetch(endpoint, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ model, input: [...request.texts] }),
+      signal,
+    })
+    if (!response.ok) {
+      throw new Error(`Embeddings endpoint ${endpoint} failed with HTTP ${String(response.status)} for model "${model}".`)
+    }
+    const data = await response.json() as { data?: { embedding?: number[]; index?: number }[] }
+    const rows = [...(data.data ?? [])].sort((a, b) => (a.index ?? 0) - (b.index ?? 0))
+    const vectors = rows.map(row => row.embedding ?? [])
+    if (vectors.length !== request.texts.length) {
+      throw new Error(`Embeddings endpoint returned ${String(vectors.length)} vectors for ${String(request.texts.length)} inputs.`)
+    }
+    return {
+      provider,
+      model,
+      vectors,
+      dimensions: vectors[0]?.length ?? 0,
+      durationMs: Date.now() - startedMs,
+    }
+  }
+
+  const endpoint = `${ollamaRoot}/api/embed`
+  const response = await fetch(endpoint, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      model,
+      input: [...request.texts],
+    }),
+    signal,
+  })
+  if (!response.ok) {
+    let detail = ''
+    try {
+      const body = await response.text()
+      if (body.trim().length > 0) detail = `: ${body.trim().slice(0, 180)}`
+    } catch {
+      // Ignore unreadable error response body.
+    }
+    const hint = response.status === 404
+      ? ` — run "ollama pull ${model}" to download this embedding model`
+      : ''
+    throw new Error(`Ollama /api/embed failed for "${model}" (HTTP ${String(response.status)}${hint})${detail}`)
+  }
+  const data = await response.json() as { embeddings?: number[][] }
+  const vectors = data.embeddings ?? []
+  if (vectors.length !== request.texts.length) {
+    throw new Error(`Ollama /api/embed returned ${String(vectors.length)} vectors for ${String(request.texts.length)} inputs.`)
+  }
+  return {
+    provider,
+    model,
+    vectors,
+    dimensions: vectors[0]?.length ?? 0,
+    durationMs: Date.now() - startedMs,
   }
 }
 
@@ -674,6 +768,7 @@ export class NodeHarnessService extends Service {
       activeModel,
       signal: controller.signal,
       callLlm: request => invokeLlm(this.ctx, this.ctx.llm, activeModel, request, controller.signal),
+      callEmbedding: request => invokeEmbedding(this.ctx, request, controller.signal),
       readWorkspaceFile: relPath => this.storage.readWorkspaceFile(workspaceRoot, relPath),
       writeWorkspaceFile: (relPath, content) => this.storage.writeWorkspaceFile(workspaceRoot, relPath, content),
       listRecentRuns: async (slug, limit) => {

@@ -856,10 +856,426 @@ export const DOC_CLASSIFY_BENCHMARK_SUITE: WorkflowDocument = {
   ],
 }
 
+/**
+ * Head-to-head embedding model benchmark (0 generative LLM tokens):
+ * compares `embeddinggemma-2:latest` vs `bge-m3` on the exact same Swedish
+ * seed bank (12 examples) and ground-truth dev suite (7 tricky documents).
+ */
+export const EMBEDDING_MODEL_AB_COMPARE: WorkflowDocument = {
+  schemaVersion: 1,
+  id: 'embedding-ab-compare',
+  manifest: {
+    name: 'Meta-Harness: Jämför Embeddingmodeller (EmbeddingGemma 2 vs BGE-M3)',
+    version: '1.0.0',
+    description: 'Jämför embeddinggemma-2:latest mot bge-m3 rakt på samma svenska fröbank (12 exempel) och facit-dataset (7 kluriga dokument) med 0 generativa LLM-tokens på ~1–2 sekunder.',
+    author: 'DeepSeek Harness Team',
+    updatedAt: '2026-12-13T09:15:00.000Z',
+    targetModel: {
+      optimizedForModel: 'embeddinggemma-2:latest',
+      compatibleFamilies: ['embeddinggemma-2', 'bge-m3', 'snowflake-arctic-embed2', 'nomic-embed-text'],
+      optimizationNotes: 'Körs helt utan generativ LLM (0 LLM-tokens). Se till att båda modellerna finns lokalt i Ollama (t.ex. "ollama pull bge-m3") — saknas en modell visas ett tydligt meddelande medan den andra ändå utvärderas.',
+    },
+  },
+  nodes: [
+    {
+      id: 'embed_pareto',
+      type: 'eval.pareto_compare',
+      label: 'EmbeddingGemma 2 vs BGE-M3',
+      position: { x: 40, y: 120 },
+      params: {
+        compareMode: 'embedding_models',
+        datasetPath: '.dsh-evals/doc_classification_dev.jsonl',
+        examplesFile: '.dsh-examples/doc_classification_seed.json',
+        candidateALabel: 'EmbeddingGemma 2',
+        candidateAModel: 'embeddinggemma-2:latest',
+        candidateBLabel: 'BGE-M3',
+        candidateBModel: 'bge-m3',
+        classifierMethod: 'hybrid_centroid_knn',
+        useDiskCache: true,
+      },
+    },
+    {
+      id: 'embed_report_viewer',
+      type: 'output.rich_viewer',
+      label: 'Jämförelsetabell (EmbeddingGemma 2 vs BGE-M3)',
+      position: { x: 480, y: 60 },
+      width: 560,
+      params: {
+        displayMode: 'markdown',
+        title: 'Embedding-jämförelse på svenska dokument',
+        maxHeightPx: 480,
+      },
+    },
+  ],
+  edges: [
+    { id: 'ec_1', source: 'embed_pareto', sourceHandle: 'report', target: 'embed_report_viewer', targetHandle: 'content' },
+  ],
+}
+
+/**
+ * Side-by-side LLM model comparison on the exact same task and prompt:
+ * Input -> Prompt Builder -> (Model A + Schema Gate A) vs (Model B + Schema Gate B) -> A/B Comparator -> Rich Preview Viewer.
+ */
+export const LLM_MODEL_AB_COMPARE: WorkflowDocument = {
+  schemaVersion: 1,
+  id: 'llm-model-ab-compare',
+  manifest: {
+    name: 'Meta-Harness: Jämför Två Språkmodeller på Samma Prompt',
+    version: '1.0.0',
+    description: 'Skickar exakt samma svenska dokument och prompt till två olika språkmodeller (eller två thinking-lägen), validerar båda genom identiska JSON Schema Gates och visar vinnare, poäng och svar sida vid sida.',
+    author: 'DeepSeek Harness Team',
+    updatedAt: '2026-12-13T09:15:00.000Z',
+    targetModel: {
+      optimizedForModel: 'gemma4:12b-mlx',
+      compatibleFamilies: ['gemma4', 'deepseek-chat', 'DeepSeek-V41-Flash'],
+      optimizationNotes: 'Välj Modell A och Modell B (eller testa samma modell med Thinking: Off vs Low) direkt i respektive LLM-nod. Båda går igenom exakt samma deterministiska Schema Gate och jämförs av Eval: A/B Comparator.',
+    },
+  },
+  nodes: [
+    {
+      id: 'ab_input',
+      type: 'input.document',
+      label: 'Testdokument (Samma input)',
+      position: { x: 20, y: 200 },
+      params: {
+        sourceMode: 'inline',
+        filePath: '',
+        text: 'Kritisk säkerhetsincident SEC-2026-044: Felkonfigurerad lagringsbucket exponerade 1 400 anställdas lönespecifikationer och personnummer publikt under 3 timmar. Tjänsten nedstängd, forensisk utredning startad och obligatorisk anmälan till IMY förbereds inom 72 timmar.',
+      },
+    },
+    {
+      id: 'ab_prompt',
+      type: 'context.prompt_builder',
+      label: 'Gemensam Prompt (A & B)',
+      position: { x: 380, y: 200 },
+      params: {
+        systemPrompt: 'Du är en strikt svensk dokumentklassificerare. Svara ENDAST med giltig JSON utan kringtext.',
+        userTemplate: 'Klassificera dokumentet till exakt JSON med nycklarna:\n- "documentType": en av ["Avtal & Juridik", "HR & Personuppgifter", "Mötesprotokoll / APT", "IT- & Driftavvikelse"]\n- "securityClass": en av ["ÖPPEN", "GUL", "RÖD"]\n- "archiveRequired": boolean\n- "rationale": kort svensk motivering (1–2 meningar)\n\nDokument:\n{{source}}',
+        guidelines: 'Strikt JSON enligt schema.',
+        requiredSections: 'documentType\nsecurityClass\narchiveRequired\nrationale',
+        outputFormat: 'json',
+      },
+    },
+    {
+      id: 'llm_model_a',
+      type: 'llm.model_runner',
+      label: 'LLM: Modell A (t.ex. Thinking Off)',
+      position: { x: 780, y: 20 },
+      params: {
+        modelOverride: '',
+        temperature: 0.1,
+        maxTokens: 1024,
+        reasoningEffort: 'off',
+        stopSequences: '',
+        systemOverride: '',
+        firstTokenTimeoutSec: 90,
+      },
+    },
+    {
+      id: 'llm_model_b',
+      type: 'llm.model_runner',
+      label: 'LLM: Modell B (t.ex. annan modell / Thinking On)',
+      position: { x: 780, y: 390 },
+      params: {
+        modelOverride: '',
+        temperature: 0.1,
+        maxTokens: 1024,
+        reasoningEffort: 'inherit',
+        stopSequences: '',
+        systemOverride: '',
+        firstTokenTimeoutSec: 90,
+      },
+    },
+    {
+      id: 'schema_gate_a',
+      type: 'gate.schema_landing',
+      label: 'Schema Gate A',
+      position: { x: 1170, y: 20 },
+      params: {
+        schemaSpec: JSON.stringify({
+          required: ['documentType', 'securityClass', 'archiveRequired', 'rationale'],
+          properties: {
+            documentType: { type: 'string', enum: ['Avtal & Juridik', 'HR & Personuppgifter', 'Mötesprotokoll / APT', 'IT- & Driftavvikelse'] },
+            securityClass: { type: 'string', enum: ['ÖPPEN', 'GUL', 'RÖD'] },
+            archiveRequired: { type: 'boolean' },
+            rationale: { type: 'string', minLength: 5 },
+          },
+        }, null, 2),
+        extractFromMarkdown: true,
+        repairTrailingCommas: true,
+        stripUnknownFields: false,
+        failureMode: 'warn',
+      },
+    },
+    {
+      id: 'schema_gate_b',
+      type: 'gate.schema_landing',
+      label: 'Schema Gate B',
+      position: { x: 1170, y: 390 },
+      params: {
+        schemaSpec: JSON.stringify({
+          required: ['documentType', 'securityClass', 'archiveRequired', 'rationale'],
+          properties: {
+            documentType: { type: 'string', enum: ['Avtal & Juridik', 'HR & Personuppgifter', 'Mötesprotokoll / APT', 'IT- & Driftavvikelse'] },
+            securityClass: { type: 'string', enum: ['ÖPPEN', 'GUL', 'RÖD'] },
+            archiveRequired: { type: 'boolean' },
+            rationale: { type: 'string', minLength: 5 },
+          },
+        }, null, 2),
+        extractFromMarkdown: true,
+        repairTrailingCommas: true,
+        stripUnknownFields: false,
+        failureMode: 'warn',
+      },
+    },
+    {
+      id: 'ab_comparator',
+      type: 'flow.ab_compare',
+      label: 'Eval: A/B Jämförare',
+      position: { x: 1560, y: 200 },
+      params: {
+        labelA: 'Modell A',
+        labelB: 'Modell B',
+        expectedTerms: 'IT- & Driftavvikelse, RÖD, true, IMY',
+      },
+    },
+    {
+      id: 'ab_viewer',
+      type: 'output.rich_viewer',
+      label: 'A/B Resultattabell',
+      position: { x: 1940, y: 180 },
+      width: 460,
+      params: {
+        displayMode: 'markdown',
+        title: 'Modell A vs Modell B',
+        maxHeightPx: 400,
+      },
+    },
+  ],
+  edges: [
+    { id: 'ab_1', source: 'ab_input', sourceHandle: 'document', target: 'ab_prompt', targetHandle: 'document' },
+    { id: 'ab_2', source: 'ab_prompt', sourceHandle: 'prompt', target: 'llm_model_a', targetHandle: 'prompt' },
+    { id: 'ab_3', source: 'ab_prompt', sourceHandle: 'prompt', target: 'llm_model_b', targetHandle: 'prompt' },
+    { id: 'ab_4', source: 'llm_model_a', sourceHandle: 'response', target: 'schema_gate_a', targetHandle: 'content' },
+    { id: 'ab_5', source: 'llm_model_b', sourceHandle: 'response', target: 'schema_gate_b', targetHandle: 'content' },
+    { id: 'ab_6', source: 'llm_model_a', sourceHandle: 'response', target: 'ab_comparator', targetHandle: 'variant_a' },
+    { id: 'ab_7', source: 'llm_model_b', sourceHandle: 'response', target: 'ab_comparator', targetHandle: 'variant_b' },
+    { id: 'ab_8', source: 'schema_gate_a', sourceHandle: 'report', target: 'ab_comparator', targetHandle: 'report_a' },
+    { id: 'ab_9', source: 'schema_gate_b', sourceHandle: 'report', target: 'ab_comparator', targetHandle: 'report_b' },
+    { id: 'ab_10', source: 'ab_comparator', sourceHandle: 'summary', target: 'ab_viewer', targetHandle: 'content' },
+  ],
+}
+
+/**
+ * 3-Tier Hybrid Cascade workflow combining Embedding kNN + Deterministic Decision/Policy
+ * Escalation + Confirm/Challenge LLM Verification:
+ * - High confidence & safe -> Auto-Accept (0 LLM tokens!)
+ * - Ambiguous or RÖD policy trigger -> Confirm/Challenge + Local LLM + Schema Gate
+ * - Very low confidence -> Human Review Checkpoint
+ */
+export const DOC_CLASSIFY_HYBRID_CASCADE: WorkflowDocument = {
+  schemaVersion: 1,
+  id: 'doc-classify-hybrid-cascade',
+  manifest: {
+    name: 'Meta-Harness: 3-Stegs Hybrid Cascade (Embedding + Beslutsmodell + LLM)',
+    version: '1.0.0',
+    description: 'Kombinerar lokal embedding-klassificering (embeddinggemma-2) med deterministisk besluts-/policy-eskalering: klara fall landar direkt med 0 LLM-tokens (~20ms), medan gränsfall och RÖD-dokument eskaleras till Confirm/Challenge + LLM + JSON Schema Gate.',
+    author: 'DeepSeek Harness Team',
+    updatedAt: '2026-12-13T09:15:00.000Z',
+    targetModel: {
+      optimizedForModel: 'gemma4:12b-mlx',
+      compatibleFamilies: ['gemma4', 'embeddinggemma-2', 'bge-m3', 'DeepSeek-V41-Flash'],
+      optimizationNotes: '3-stegs kaskad: 1) Embedding kNN (0 generativa LLM-tokens), 2) Deterministisk beslutsmodell med personnummer/IMY/NDA-regler, 3) Confirm/Challenge + lokal LLM endast vid osäkerhet eller RÖD-policy.',
+    },
+  },
+  nodes: [
+    {
+      id: 'input_doc',
+      type: 'input.document',
+      label: 'Inkommande dokument',
+      position: { x: 20, y: 200 },
+      params: {
+        sourceMode: 'inline',
+        filePath: '',
+        text: 'Protokoll arbetsplatsträff (APT) Enhet Digitalisering 2026-12-03. Punkter: 1) Genomgång av trivselenkät och ergonomi. 2) Bemanning över julledigheten. 3) Kort kommentar om att mejlservern var seg i tisdags men nu fungerar. Beslut: Införa gemensam fika på onsdagar.',
+      },
+    },
+    {
+      id: 'clean_doc',
+      type: 'transform.text_preprocessor',
+      label: 'Normalisera text (0 tokens)',
+      position: { x: 360, y: 200 },
+      params: {
+        stripTimestamps: false,
+        collapseWhitespace: true,
+        maxChars: 6000,
+        chunkSizeChars: 0,
+        chunkOverlapChars: 200,
+      },
+    },
+    {
+      id: 'embed_knn',
+      type: 'model.embedding_classifier',
+      label: 'Embedding kNN Classifier (0 LLM-tokens)',
+      position: { x: 720, y: 120 },
+      params: {
+        embeddingModel: 'embeddinggemma-2:latest',
+        examplesFile: '.dsh-examples/doc_classification_seed.json',
+        method: 'hybrid_centroid_knn',
+        kNeighbors: 5,
+        temperature: 0.15,
+        useDiskCache: true,
+        fallbackToTfidf: true,
+      },
+    },
+    {
+      id: 'decision_gate',
+      type: 'router.decision_model',
+      label: 'Besluts- & Eskaleringsmodell (0 tokens)',
+      position: { x: 1110, y: 160 },
+      params: {
+        autoAcceptMinConfidence: 0.78,
+        autoAcceptMinMargin: 0.2,
+        humanReviewMaxConfidence: 0.42,
+        requireLlmForRedSecurity: true,
+      },
+    },
+    {
+      id: 'confirm_challenge_retriever',
+      type: 'context.embedding_retriever',
+      label: 'Hybrid Confirm/Challenge (Eskalerat)',
+      position: { x: 1510, y: 260 },
+      params: {
+        mode: 'confirm_challenge',
+        embeddingModel: 'embeddinggemma-2:latest',
+        fusionMethod: 'rrf',
+        examplesFile: '.dsh-examples/doc_classification_seed.json',
+        denseWeight: 0.65,
+        confirmCount: 3,
+        challengeCount: 3,
+        useDiskCache: true,
+        fallbackToTfidf: true,
+      },
+    },
+    {
+      id: 'prompt_verify',
+      type: 'context.prompt_builder',
+      label: 'Prompt: Draft Verification (JSON)',
+      position: { x: 1900, y: 260 },
+      params: {
+        systemPrompt: 'Du är en strikt svensk dokumentklassificerare som verifierar ett preliminärt utkast mot bekräftande exempel och utmanande motexempel. Svara ENDAST med giltig JSON.',
+        userTemplate: 'Verifiera eller revidera utkastet och returnera exakt JSON med nycklarna: "documentType" (Avtal & Juridik | HR & Personuppgifter | Mötesprotokoll / APT | IT- & Driftavvikelse), "securityClass" (ÖPPEN | GUL | RÖD), "archiveRequired" (boolean), "rationale" (kort motivering).\n\nConfirm/Challenge-underlag:\n{{extra}}\n\nDokumentmetadata: {{metadata}}\n\nDokument:\n{{source}}',
+        guidelines: 'Returnera endast ren JSON.',
+        requiredSections: 'documentType\nsecurityClass\narchiveRequired\nrationale',
+        outputFormat: 'json',
+      },
+    },
+    {
+      id: 'llm_verify',
+      type: 'llm.model_runner',
+      label: 'LLM: Verifiering (Endast vid eskalering)',
+      position: { x: 2290, y: 260 },
+      params: {
+        modelOverride: '',
+        temperature: 0.1,
+        maxTokens: 1024,
+        reasoningEffort: 'off',
+        stopSequences: '',
+        systemOverride: '',
+        firstTokenTimeoutSec: 90,
+      },
+    },
+    {
+      id: 'schema_gate',
+      type: 'gate.schema_landing',
+      label: 'Gate: JSON Schema Landing',
+      position: { x: 2670, y: 260 },
+      params: {
+        schemaSpec: JSON.stringify({
+          required: ['documentType', 'securityClass', 'archiveRequired', 'rationale'],
+          properties: {
+            documentType: { type: 'string', enum: ['Avtal & Juridik', 'HR & Personuppgifter', 'Mötesprotokoll / APT', 'IT- & Driftavvikelse'] },
+            securityClass: { type: 'string', enum: ['ÖPPEN', 'GUL', 'RÖD'] },
+            archiveRequired: { type: 'boolean' },
+            rationale: { type: 'string', minLength: 5 },
+          },
+        }, null, 2),
+        extractFromMarkdown: true,
+        repairTrailingCommas: true,
+        stripUnknownFields: false,
+        failureMode: 'fail',
+      },
+    },
+    {
+      id: 'human_checkpoint',
+      type: 'gate.human_review',
+      label: 'Human Review Queue (Låg konfidens)',
+      position: { x: 1510, y: 660 },
+      params: {
+        decision: 'pending_review',
+        reviewerNotes: 'Kräver manuell granskning pga låg konfidens eller hög säkerhetsrisk.',
+        checkpointTitle: 'Manuell klassificeringskontroll',
+      },
+    },
+    {
+      id: 'merge_cascade',
+      type: 'flow.branch_merge',
+      label: 'Merge: Auto-Accept / LLM-Verifierad',
+      position: { x: 3050, y: 120 },
+      params: {
+        mergeMode: 'first_active',
+        separator: '\n',
+      },
+    },
+    {
+      id: 'output_json',
+      type: 'output.result_viewer',
+      label: 'Slutlig Klassificering (JSON)',
+      position: { x: 3420, y: 120 },
+      params: {
+        saveToFile: false,
+        outputPath: 'output/cascade-classification.json',
+        includeMetadataHeader: false,
+      },
+    },
+    {
+      id: 'rich_preview',
+      type: 'output.rich_viewer',
+      label: 'Förhandsvisning (JSON)',
+      position: { x: 3790, y: 120 },
+      params: {
+        displayMode: 'json',
+        title: 'Hybrid Cascade Resultat',
+        maxHeightPx: 320,
+      },
+    },
+  ],
+  edges: [
+    { id: 'hc_1', source: 'input_doc', sourceHandle: 'document', target: 'clean_doc', targetHandle: 'document' },
+    { id: 'hc_2', source: 'clean_doc', sourceHandle: 'document', target: 'embed_knn', targetHandle: 'document' },
+    { id: 'hc_3', source: 'clean_doc', sourceHandle: 'document', target: 'decision_gate', targetHandle: 'document' },
+    { id: 'hc_4', source: 'embed_knn', sourceHandle: 'prediction', target: 'decision_gate', targetHandle: 'prediction' },
+    { id: 'hc_5', source: 'decision_gate', sourceHandle: 'autoAcceptText', target: 'merge_cascade', targetHandle: 'branch_a' },
+    { id: 'hc_6', source: 'decision_gate', sourceHandle: 'draftLabel', target: 'confirm_challenge_retriever', targetHandle: 'draftLabel' },
+    { id: 'hc_7', source: 'decision_gate', sourceHandle: 'escalateDoc', target: 'confirm_challenge_retriever', targetHandle: 'document' },
+    { id: 'hc_8', source: 'confirm_challenge_retriever', sourceHandle: 'examples', target: 'prompt_verify', targetHandle: 'extraContext' },
+    { id: 'hc_9', source: 'decision_gate', sourceHandle: 'escalateDoc', target: 'prompt_verify', targetHandle: 'document' },
+    { id: 'hc_10', source: 'prompt_verify', sourceHandle: 'prompt', target: 'llm_verify', targetHandle: 'prompt' },
+    { id: 'hc_11', source: 'llm_verify', sourceHandle: 'response', target: 'schema_gate', targetHandle: 'content' },
+    { id: 'hc_12', source: 'schema_gate', sourceHandle: 'passText', target: 'merge_cascade', targetHandle: 'branch_b' },
+    { id: 'hc_13', source: 'decision_gate', sourceHandle: 'human_review', target: 'human_checkpoint', targetHandle: 'validation' },
+    { id: 'hc_14', source: 'merge_cascade', sourceHandle: 'text', target: 'output_json', targetHandle: 'content' },
+    { id: 'hc_15', source: 'output_json', sourceHandle: 'result', target: 'rich_preview', targetHandle: 'content' },
+  ],
+}
+
 /** Ordered list of built-in workflow presets. */
 export const BUILTIN_WORKFLOWS: readonly WorkflowDocument[] = [
   TRANSPARENT_MEETING_SUMMARIZER,
   META_HARNESS_MEETING_PIPELINE,
+  EMBEDDING_MODEL_AB_COMPARE,
+  LLM_MODEL_AB_COMPARE,
+  DOC_CLASSIFY_HYBRID_CASCADE,
   DOC_CLASSIFY_CONTRASTIVE_BASELINE,
   DOC_CLASSIFY_BENCHMARK_SUITE,
   DOC_TRIAGE_CLASSIFIER,

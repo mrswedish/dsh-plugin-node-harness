@@ -27,12 +27,16 @@ afterEach(async () => {
 })
 
 describe('Meta-Harness Step-2 nodes (Groups A, B, and C)', () => {
-  it('registers all 22 Step-1, Meta-Harness, learning-loop, benchmark, and preview nodes in the default registry', () => {
+  it('registers all 26 Step-1, Meta-Harness, embedding, decision-cascade, benchmark, and preview nodes in the default registry', () => {
     const registry = createDefaultNodeRegistry()
-    expect(registry.list().length).toBe(22)
+    expect(registry.list().length).toBe(26)
     expect(registry.get('transform.text_preprocessor')).toBeDefined()
     expect(registry.get('router.lexical')).toBeDefined()
     expect(registry.get('eval.workflow_benchmark')).toBeDefined()
+    expect(registry.get('context.embedding_retriever')).toBeDefined()
+    expect(registry.get('model.embedding_classifier')).toBeDefined()
+    expect(registry.get('router.decision_model')).toBeDefined()
+    expect(registry.get('eval.pareto_compare')).toBeDefined()
     expect(registry.get('context.tfidf_retriever')).toBeDefined()
     expect(registry.get('gate.schema_landing')).toBeDefined()
     expect(registry.get('gate.hallucination_check')).toBeDefined()

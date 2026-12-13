@@ -1,0 +1,221 @@
+{
+  "schemaVersion": 1,
+  "id": "llm-model-ab-compare",
+  "manifest": {
+    "name": "Meta-Harness: Jämför Två Språkmodeller på Samma Prompt",
+    "version": "1.0.0",
+    "description": "Skickar exakt samma svenska dokument och prompt till två olika språkmodeller (eller två thinking-lägen), validerar båda genom identiska JSON Schema Gates och visar vinnare, poäng och svar sida vid sida.",
+    "author": "DeepSeek Harness Team",
+    "updatedAt": "2026-12-13T09:15:00.000Z",
+    "targetModel": {
+      "optimizedForModel": "gemma4:12b-mlx",
+      "compatibleFamilies": [
+        "gemma4",
+        "deepseek-chat",
+        "DeepSeek-V41-Flash"
+      ],
+      "optimizationNotes": "Välj Modell A och Modell B (eller testa samma modell med Thinking: Off vs Low) direkt i respektive LLM-nod. Båda går igenom exakt samma deterministiska Schema Gate och jämförs av Eval: A/B Comparator."
+    }
+  },
+  "nodes": [
+    {
+      "id": "ab_input",
+      "type": "input.document",
+      "label": "Testdokument (Samma input)",
+      "position": {
+        "x": 20,
+        "y": 200
+      },
+      "params": {
+        "sourceMode": "inline",
+        "filePath": "",
+        "text": "Kritisk säkerhetsincident SEC-2026-044: Felkonfigurerad lagringsbucket exponerade 1 400 anställdas lönespecifikationer och personnummer publikt under 3 timmar. Tjänsten nedstängd, forensisk utredning startad och obligatorisk anmälan till IMY förbereds inom 72 timmar."
+      }
+    },
+    {
+      "id": "ab_prompt",
+      "type": "context.prompt_builder",
+      "label": "Gemensam Prompt (A & B)",
+      "position": {
+        "x": 380,
+        "y": 200
+      },
+      "params": {
+        "systemPrompt": "Du är en strikt svensk dokumentklassificerare. Svara ENDAST med giltig JSON utan kringtext.",
+        "userTemplate": "Klassificera dokumentet till exakt JSON med nycklarna:\n- \"documentType\": en av [\"Avtal & Juridik\", \"HR & Personuppgifter\", \"Mötesprotokoll / APT\", \"IT- & Driftavvikelse\"]\n- \"securityClass\": en av [\"ÖPPEN\", \"GUL\", \"RÖD\"]\n- \"archiveRequired\": boolean\n- \"rationale\": kort svensk motivering (1–2 meningar)\n\nDokument:\n{{source}}",
+        "guidelines": "Strikt JSON enligt schema.",
+        "requiredSections": "documentType\nsecurityClass\narchiveRequired\nrationale",
+        "outputFormat": "json"
+      }
+    },
+    {
+      "id": "llm_model_a",
+      "type": "llm.model_runner",
+      "label": "LLM: Modell A (t.ex. Thinking Off)",
+      "position": {
+        "x": 780,
+        "y": 20
+      },
+      "params": {
+        "modelOverride": "",
+        "temperature": 0.1,
+        "maxTokens": 1024,
+        "reasoningEffort": "off",
+        "stopSequences": "",
+        "systemOverride": "",
+        "firstTokenTimeoutSec": 90
+      }
+    },
+    {
+      "id": "llm_model_b",
+      "type": "llm.model_runner",
+      "label": "LLM: Modell B (t.ex. annan modell / Thinking On)",
+      "position": {
+        "x": 780,
+        "y": 390
+      },
+      "params": {
+        "modelOverride": "",
+        "temperature": 0.1,
+        "maxTokens": 1024,
+        "reasoningEffort": "inherit",
+        "stopSequences": "",
+        "systemOverride": "",
+        "firstTokenTimeoutSec": 90
+      }
+    },
+    {
+      "id": "schema_gate_a",
+      "type": "gate.schema_landing",
+      "label": "Schema Gate A",
+      "position": {
+        "x": 1170,
+        "y": 20
+      },
+      "params": {
+        "schemaSpec": "{\n  \"required\": [\n    \"documentType\",\n    \"securityClass\",\n    \"archiveRequired\",\n    \"rationale\"\n  ],\n  \"properties\": {\n    \"documentType\": {\n      \"type\": \"string\",\n      \"enum\": [\n        \"Avtal & Juridik\",\n        \"HR & Personuppgifter\",\n        \"Mötesprotokoll / APT\",\n        \"IT- & Driftavvikelse\"\n      ]\n    },\n    \"securityClass\": {\n      \"type\": \"string\",\n      \"enum\": [\n        \"ÖPPEN\",\n        \"GUL\",\n        \"RÖD\"\n      ]\n    },\n    \"archiveRequired\": {\n      \"type\": \"boolean\"\n    },\n    \"rationale\": {\n      \"type\": \"string\",\n      \"minLength\": 5\n    }\n  }\n}",
+        "extractFromMarkdown": true,
+        "repairTrailingCommas": true,
+        "stripUnknownFields": false,
+        "failureMode": "warn"
+      }
+    },
+    {
+      "id": "schema_gate_b",
+      "type": "gate.schema_landing",
+      "label": "Schema Gate B",
+      "position": {
+        "x": 1170,
+        "y": 390
+      },
+      "params": {
+        "schemaSpec": "{\n  \"required\": [\n    \"documentType\",\n    \"securityClass\",\n    \"archiveRequired\",\n    \"rationale\"\n  ],\n  \"properties\": {\n    \"documentType\": {\n      \"type\": \"string\",\n      \"enum\": [\n        \"Avtal & Juridik\",\n        \"HR & Personuppgifter\",\n        \"Mötesprotokoll / APT\",\n        \"IT- & Driftavvikelse\"\n      ]\n    },\n    \"securityClass\": {\n      \"type\": \"string\",\n      \"enum\": [\n        \"ÖPPEN\",\n        \"GUL\",\n        \"RÖD\"\n      ]\n    },\n    \"archiveRequired\": {\n      \"type\": \"boolean\"\n    },\n    \"rationale\": {\n      \"type\": \"string\",\n      \"minLength\": 5\n    }\n  }\n}",
+        "extractFromMarkdown": true,
+        "repairTrailingCommas": true,
+        "stripUnknownFields": false,
+        "failureMode": "warn"
+      }
+    },
+    {
+      "id": "ab_comparator",
+      "type": "flow.ab_compare",
+      "label": "Eval: A/B Jämförare",
+      "position": {
+        "x": 1560,
+        "y": 200
+      },
+      "params": {
+        "labelA": "Modell A",
+        "labelB": "Modell B",
+        "expectedTerms": "IT- & Driftavvikelse, RÖD, true, IMY"
+      }
+    },
+    {
+      "id": "ab_viewer",
+      "type": "output.rich_viewer",
+      "label": "A/B Resultattabell",
+      "position": {
+        "x": 1940,
+        "y": 180
+      },
+      "width": 460,
+      "params": {
+        "displayMode": "markdown",
+        "title": "Modell A vs Modell B",
+        "maxHeightPx": 400
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "ab_1",
+      "source": "ab_input",
+      "sourceHandle": "document",
+      "target": "ab_prompt",
+      "targetHandle": "document"
+    },
+    {
+      "id": "ab_2",
+      "source": "ab_prompt",
+      "sourceHandle": "prompt",
+      "target": "llm_model_a",
+      "targetHandle": "prompt"
+    },
+    {
+      "id": "ab_3",
+      "source": "ab_prompt",
+      "sourceHandle": "prompt",
+      "target": "llm_model_b",
+      "targetHandle": "prompt"
+    },
+    {
+      "id": "ab_4",
+      "source": "llm_model_a",
+      "sourceHandle": "response",
+      "target": "schema_gate_a",
+      "targetHandle": "content"
+    },
+    {
+      "id": "ab_5",
+      "source": "llm_model_b",
+      "sourceHandle": "response",
+      "target": "schema_gate_b",
+      "targetHandle": "content"
+    },
+    {
+      "id": "ab_6",
+      "source": "llm_model_a",
+      "sourceHandle": "response",
+      "target": "ab_comparator",
+      "targetHandle": "variant_a"
+    },
+    {
+      "id": "ab_7",
+      "source": "llm_model_b",
+      "sourceHandle": "response",
+      "target": "ab_comparator",
+      "targetHandle": "variant_b"
+    },
+    {
+      "id": "ab_8",
+      "source": "schema_gate_a",
+      "sourceHandle": "report",
+      "target": "ab_comparator",
+      "targetHandle": "report_a"
+    },
+    {
+      "id": "ab_9",
+      "source": "schema_gate_b",
+      "sourceHandle": "report",
+      "target": "ab_comparator",
+      "targetHandle": "report_b"
+    },
+    {
+      "id": "ab_10",
+      "source": "ab_comparator",
+      "sourceHandle": "summary",
+      "target": "ab_viewer",
+      "targetHandle": "content"
+    }
+  ]
+}

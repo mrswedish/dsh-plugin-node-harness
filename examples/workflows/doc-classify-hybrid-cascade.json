@@ -1,0 +1,318 @@
+{
+  "schemaVersion": 1,
+  "id": "doc-classify-hybrid-cascade",
+  "manifest": {
+    "name": "Meta-Harness: 3-Stegs Hybrid Cascade (Embedding + Beslutsmodell + LLM)",
+    "version": "1.0.0",
+    "description": "Kombinerar lokal embedding-klassificering (embeddinggemma-2) med deterministisk besluts-/policy-eskalering: klara fall landar direkt med 0 LLM-tokens (~20ms), medan gränsfall och RÖD-dokument eskaleras till Confirm/Challenge + LLM + JSON Schema Gate.",
+    "author": "DeepSeek Harness Team",
+    "updatedAt": "2026-12-13T09:15:00.000Z",
+    "targetModel": {
+      "optimizedForModel": "gemma4:12b-mlx",
+      "compatibleFamilies": [
+        "gemma4",
+        "embeddinggemma-2",
+        "bge-m3",
+        "DeepSeek-V41-Flash"
+      ],
+      "optimizationNotes": "3-stegs kaskad: 1) Embedding kNN (0 generativa LLM-tokens), 2) Deterministisk beslutsmodell med personnummer/IMY/NDA-regler, 3) Confirm/Challenge + lokal LLM endast vid osäkerhet eller RÖD-policy."
+    }
+  },
+  "nodes": [
+    {
+      "id": "input_doc",
+      "type": "input.document",
+      "label": "Inkommande dokument",
+      "position": {
+        "x": 20,
+        "y": 200
+      },
+      "params": {
+        "sourceMode": "inline",
+        "filePath": "",
+        "text": "Protokoll arbetsplatsträff (APT) Enhet Digitalisering 2026-12-03. Punkter: 1) Genomgång av trivselenkät och ergonomi. 2) Bemanning över julledigheten. 3) Kort kommentar om att mejlservern var seg i tisdags men nu fungerar. Beslut: Införa gemensam fika på onsdagar."
+      }
+    },
+    {
+      "id": "clean_doc",
+      "type": "transform.text_preprocessor",
+      "label": "Normalisera text (0 tokens)",
+      "position": {
+        "x": 360,
+        "y": 200
+      },
+      "params": {
+        "stripTimestamps": false,
+        "collapseWhitespace": true,
+        "maxChars": 6000,
+        "chunkSizeChars": 0,
+        "chunkOverlapChars": 200
+      }
+    },
+    {
+      "id": "embed_knn",
+      "type": "model.embedding_classifier",
+      "label": "Embedding kNN Classifier (0 LLM-tokens)",
+      "position": {
+        "x": 720,
+        "y": 120
+      },
+      "params": {
+        "embeddingModel": "embeddinggemma-2:latest",
+        "examplesFile": ".dsh-examples/doc_classification_seed.json",
+        "method": "hybrid_centroid_knn",
+        "kNeighbors": 5,
+        "temperature": 0.15,
+        "useDiskCache": true,
+        "fallbackToTfidf": true
+      }
+    },
+    {
+      "id": "decision_gate",
+      "type": "router.decision_model",
+      "label": "Besluts- & Eskaleringsmodell (0 tokens)",
+      "position": {
+        "x": 1110,
+        "y": 160
+      },
+      "params": {
+        "autoAcceptMinConfidence": 0.78,
+        "autoAcceptMinMargin": 0.2,
+        "humanReviewMaxConfidence": 0.42,
+        "requireLlmForRedSecurity": true
+      }
+    },
+    {
+      "id": "confirm_challenge_retriever",
+      "type": "context.embedding_retriever",
+      "label": "Hybrid Confirm/Challenge (Eskalerat)",
+      "position": {
+        "x": 1510,
+        "y": 260
+      },
+      "params": {
+        "mode": "confirm_challenge",
+        "embeddingModel": "embeddinggemma-2:latest",
+        "fusionMethod": "rrf",
+        "examplesFile": ".dsh-examples/doc_classification_seed.json",
+        "denseWeight": 0.65,
+        "confirmCount": 3,
+        "challengeCount": 3,
+        "useDiskCache": true,
+        "fallbackToTfidf": true
+      }
+    },
+    {
+      "id": "prompt_verify",
+      "type": "context.prompt_builder",
+      "label": "Prompt: Draft Verification (JSON)",
+      "position": {
+        "x": 1900,
+        "y": 260
+      },
+      "params": {
+        "systemPrompt": "Du är en strikt svensk dokumentklassificerare som verifierar ett preliminärt utkast mot bekräftande exempel och utmanande motexempel. Svara ENDAST med giltig JSON.",
+        "userTemplate": "Verifiera eller revidera utkastet och returnera exakt JSON med nycklarna: \"documentType\" (Avtal & Juridik | HR & Personuppgifter | Mötesprotokoll / APT | IT- & Driftavvikelse), \"securityClass\" (ÖPPEN | GUL | RÖD), \"archiveRequired\" (boolean), \"rationale\" (kort motivering).\n\nConfirm/Challenge-underlag:\n{{extra}}\n\nDokumentmetadata: {{metadata}}\n\nDokument:\n{{source}}",
+        "guidelines": "Returnera endast ren JSON.",
+        "requiredSections": "documentType\nsecurityClass\narchiveRequired\nrationale",
+        "outputFormat": "json"
+      }
+    },
+    {
+      "id": "llm_verify",
+      "type": "llm.model_runner",
+      "label": "LLM: Verifiering (Endast vid eskalering)",
+      "position": {
+        "x": 2290,
+        "y": 260
+      },
+      "params": {
+        "modelOverride": "",
+        "temperature": 0.1,
+        "maxTokens": 1024,
+        "reasoningEffort": "off",
+        "stopSequences": "",
+        "systemOverride": "",
+        "firstTokenTimeoutSec": 90
+      }
+    },
+    {
+      "id": "schema_gate",
+      "type": "gate.schema_landing",
+      "label": "Gate: JSON Schema Landing",
+      "position": {
+        "x": 2670,
+        "y": 260
+      },
+      "params": {
+        "schemaSpec": "{\n  \"required\": [\n    \"documentType\",\n    \"securityClass\",\n    \"archiveRequired\",\n    \"rationale\"\n  ],\n  \"properties\": {\n    \"documentType\": {\n      \"type\": \"string\",\n      \"enum\": [\n        \"Avtal & Juridik\",\n        \"HR & Personuppgifter\",\n        \"Mötesprotokoll / APT\",\n        \"IT- & Driftavvikelse\"\n      ]\n    },\n    \"securityClass\": {\n      \"type\": \"string\",\n      \"enum\": [\n        \"ÖPPEN\",\n        \"GUL\",\n        \"RÖD\"\n      ]\n    },\n    \"archiveRequired\": {\n      \"type\": \"boolean\"\n    },\n    \"rationale\": {\n      \"type\": \"string\",\n      \"minLength\": 5\n    }\n  }\n}",
+        "extractFromMarkdown": true,
+        "repairTrailingCommas": true,
+        "stripUnknownFields": false,
+        "failureMode": "fail"
+      }
+    },
+    {
+      "id": "human_checkpoint",
+      "type": "gate.human_review",
+      "label": "Human Review Queue (Låg konfidens)",
+      "position": {
+        "x": 1510,
+        "y": 660
+      },
+      "params": {
+        "decision": "pending_review",
+        "reviewerNotes": "Kräver manuell granskning pga låg konfidens eller hög säkerhetsrisk.",
+        "checkpointTitle": "Manuell klassificeringskontroll"
+      }
+    },
+    {
+      "id": "merge_cascade",
+      "type": "flow.branch_merge",
+      "label": "Merge: Auto-Accept / LLM-Verifierad",
+      "position": {
+        "x": 3050,
+        "y": 120
+      },
+      "params": {
+        "mergeMode": "first_active",
+        "separator": "\n"
+      }
+    },
+    {
+      "id": "output_json",
+      "type": "output.result_viewer",
+      "label": "Slutlig Klassificering (JSON)",
+      "position": {
+        "x": 3420,
+        "y": 120
+      },
+      "params": {
+        "saveToFile": false,
+        "outputPath": "output/cascade-classification.json",
+        "includeMetadataHeader": false
+      }
+    },
+    {
+      "id": "rich_preview",
+      "type": "output.rich_viewer",
+      "label": "Förhandsvisning (JSON)",
+      "position": {
+        "x": 3790,
+        "y": 120
+      },
+      "params": {
+        "displayMode": "json",
+        "title": "Hybrid Cascade Resultat",
+        "maxHeightPx": 320
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "hc_1",
+      "source": "input_doc",
+      "sourceHandle": "document",
+      "target": "clean_doc",
+      "targetHandle": "document"
+    },
+    {
+      "id": "hc_2",
+      "source": "clean_doc",
+      "sourceHandle": "document",
+      "target": "embed_knn",
+      "targetHandle": "document"
+    },
+    {
+      "id": "hc_3",
+      "source": "clean_doc",
+      "sourceHandle": "document",
+      "target": "decision_gate",
+      "targetHandle": "document"
+    },
+    {
+      "id": "hc_4",
+      "source": "embed_knn",
+      "sourceHandle": "prediction",
+      "target": "decision_gate",
+      "targetHandle": "prediction"
+    },
+    {
+      "id": "hc_5",
+      "source": "decision_gate",
+      "sourceHandle": "autoAcceptText",
+      "target": "merge_cascade",
+      "targetHandle": "branch_a"
+    },
+    {
+      "id": "hc_6",
+      "source": "decision_gate",
+      "sourceHandle": "draftLabel",
+      "target": "confirm_challenge_retriever",
+      "targetHandle": "draftLabel"
+    },
+    {
+      "id": "hc_7",
+      "source": "decision_gate",
+      "sourceHandle": "escalateDoc",
+      "target": "confirm_challenge_retriever",
+      "targetHandle": "document"
+    },
+    {
+      "id": "hc_8",
+      "source": "confirm_challenge_retriever",
+      "sourceHandle": "examples",
+      "target": "prompt_verify",
+      "targetHandle": "extraContext"
+    },
+    {
+      "id": "hc_9",
+      "source": "decision_gate",
+      "sourceHandle": "escalateDoc",
+      "target": "prompt_verify",
+      "targetHandle": "document"
+    },
+    {
+      "id": "hc_10",
+      "source": "prompt_verify",
+      "sourceHandle": "prompt",
+      "target": "llm_verify",
+      "targetHandle": "prompt"
+    },
+    {
+      "id": "hc_11",
+      "source": "llm_verify",
+      "sourceHandle": "response",
+      "target": "schema_gate",
+      "targetHandle": "content"
+    },
+    {
+      "id": "hc_12",
+      "source": "schema_gate",
+      "sourceHandle": "passText",
+      "target": "merge_cascade",
+      "targetHandle": "branch_b"
+    },
+    {
+      "id": "hc_13",
+      "source": "decision_gate",
+      "sourceHandle": "human_review",
+      "target": "human_checkpoint",
+      "targetHandle": "validation"
+    },
+    {
+      "id": "hc_14",
+      "source": "merge_cascade",
+      "sourceHandle": "text",
+      "target": "output_json",
+      "targetHandle": "content"
+    },
+    {
+      "id": "hc_15",
+      "source": "output_json",
+      "sourceHandle": "result",
+      "target": "rich_preview",
+      "targetHandle": "content"
+    }
+  ]
+}

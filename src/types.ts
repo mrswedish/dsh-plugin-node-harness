@@ -122,11 +122,43 @@ export interface RichPreviewPayload {
   readonly caption?: string
 }
 
+/** One embedding batch request executed through local Ollama `/api/embed` or OpenAI-compat `/v1/embeddings`. */
+export interface NodeEmbeddingRequest {
+  readonly model: string
+  readonly texts: readonly string[]
+  readonly provider?: string
+  readonly baseUrl?: string
+}
+
+/** Dense embedding vectors returned for a batch of texts. */
+export interface NodeEmbeddingResponse {
+  readonly provider: string
+  readonly model: string
+  readonly vectors: readonly (readonly number[])[]
+  readonly dimensions: number
+  readonly durationMs: number
+}
+
+/** Deterministic policy & confidence escalation verdict emitted by `router.decision_model`. */
+export interface DecisionVerdict {
+  readonly decision: 'auto_accept' | 'escalate_llm' | 'human_review'
+  readonly predictedLabel: string | null
+  readonly secondBestLabel: string | null
+  readonly confidence: number
+  readonly margin: number
+  readonly llmBypassed: boolean
+  readonly appliedRules: readonly string[]
+  readonly reasons: readonly string[]
+  readonly landedObject?: Readonly<Record<string, unknown>>
+}
+
 /** Options for executing a saved or dynamic sub-workflow from an evaluation node. */
 export interface SubWorkflowRunOptions {
   readonly runId?: string
   readonly inputText?: string
   readonly inputMetadata?: Readonly<Record<string, unknown>>
+  readonly activeModelOverride?: ModelRef
+  readonly embeddingModelOverride?: string
 }
 
 /** Runtime services injected into every node's `execute` handler. */
@@ -139,6 +171,7 @@ export interface NodeExecutionContext {
   readonly activeWorkflowStack?: readonly string[]
   emitStream(update: NodeLiveStream): void
   callLlm(request: NodeLlmRequest): Promise<NodeLlmResponse>
+  callEmbedding?: (request: NodeEmbeddingRequest) => Promise<NodeEmbeddingResponse>
   readWorkspaceFile(relativePath: string): Promise<{ readonly absolutePath: string; readonly content: string }>
   writeWorkspaceFile(relativePath: string, content: string): Promise<{ readonly absolutePath: string; readonly bytes: number }>
   listRecentRuns?: (workflowSlug?: string, limit?: number) => Promise<readonly RunHistoryEntry[]>

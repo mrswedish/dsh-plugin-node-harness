@@ -1,0 +1,67 @@
+{
+  "schemaVersion": 1,
+  "id": "embedding-ab-compare",
+  "manifest": {
+    "name": "Meta-Harness: Jämför Embeddingmodeller (EmbeddingGemma 2 vs BGE-M3)",
+    "version": "1.0.0",
+    "description": "Jämför embeddinggemma-2:latest mot bge-m3 rakt på samma svenska fröbank (12 exempel) och facit-dataset (7 kluriga dokument) med 0 generativa LLM-tokens på ~1–2 sekunder.",
+    "author": "DeepSeek Harness Team",
+    "updatedAt": "2026-12-13T09:15:00.000Z",
+    "targetModel": {
+      "optimizedForModel": "embeddinggemma-2:latest",
+      "compatibleFamilies": [
+        "embeddinggemma-2",
+        "bge-m3",
+        "snowflake-arctic-embed2",
+        "nomic-embed-text"
+      ],
+      "optimizationNotes": "Körs helt utan generativ LLM (0 LLM-tokens). Se till att båda modellerna finns lokalt i Ollama (t.ex. \"ollama pull bge-m3\") — saknas en modell visas ett tydligt meddelande medan den andra ändå utvärderas."
+    }
+  },
+  "nodes": [
+    {
+      "id": "embed_pareto",
+      "type": "eval.pareto_compare",
+      "label": "EmbeddingGemma 2 vs BGE-M3",
+      "position": {
+        "x": 40,
+        "y": 120
+      },
+      "params": {
+        "compareMode": "embedding_models",
+        "datasetPath": ".dsh-evals/doc_classification_dev.jsonl",
+        "examplesFile": ".dsh-examples/doc_classification_seed.json",
+        "candidateALabel": "EmbeddingGemma 2",
+        "candidateAModel": "embeddinggemma-2:latest",
+        "candidateBLabel": "BGE-M3",
+        "candidateBModel": "bge-m3",
+        "classifierMethod": "hybrid_centroid_knn",
+        "useDiskCache": true
+      }
+    },
+    {
+      "id": "embed_report_viewer",
+      "type": "output.rich_viewer",
+      "label": "Jämförelsetabell (EmbeddingGemma 2 vs BGE-M3)",
+      "position": {
+        "x": 480,
+        "y": 60
+      },
+      "width": 560,
+      "params": {
+        "displayMode": "markdown",
+        "title": "Embedding-jämförelse på svenska dokument",
+        "maxHeightPx": 480
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "ec_1",
+      "source": "embed_pareto",
+      "sourceHandle": "report",
+      "target": "embed_report_viewer",
+      "targetHandle": "content"
+    }
+  ]
+}

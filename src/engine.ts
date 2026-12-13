@@ -17,6 +17,8 @@ import type { NodeRegistry } from './registry.ts'
 import type {
   LiveRunState,
   ModelRef,
+  NodeEmbeddingRequest,
+  NodeEmbeddingResponse,
   NodeExecutionContext,
   NodeLiveStream,
   NodeLlmRequest,
@@ -130,6 +132,7 @@ export interface WorkflowRunHooks {
   readonly activeModel: ModelRef
   readonly signal: AbortSignal
   readonly callLlm: (request: NodeLlmRequest) => Promise<NodeLlmResponse>
+  readonly callEmbedding?: (request: NodeEmbeddingRequest) => Promise<NodeEmbeddingResponse>
   readonly readWorkspaceFile: (relativePath: string) => Promise<{ readonly absolutePath: string; readonly content: string }>
   readonly writeWorkspaceFile: (relativePath: string, content: string) => Promise<{ readonly absolutePath: string; readonly bytes: number }>
   readonly listRecentRuns?: (workflowSlug?: string, limit?: number) => Promise<readonly RunHistoryEntry[]>
@@ -146,23 +149,40 @@ function injectInputIntoWorkflow(
   workflow: WorkflowDocument,
   options?: SubWorkflowRunOptions,
 ): WorkflowDocument {
-  if (options === undefined || (options.inputText === undefined && options.inputMetadata === undefined)) {
+  if (
+    options === undefined
+    || (options.inputText === undefined && options.inputMetadata === undefined && options.embeddingModelOverride === undefined)
+  ) {
     return workflow
   }
   const primaryInput = workflow.nodes.find(n => n.type === 'input.document')
-  if (primaryInput === undefined) return workflow
   return {
     ...workflow,
     nodes: workflow.nodes.map((node) => {
-      if (node.id !== primaryInput.id) return node
-      return {
-        ...node,
-        params: {
-          ...node.params,
-          ...(options.inputText !== undefined ? { sourceMode: 'inline', text: options.inputText } : {}),
-          ...(options.inputMetadata !== undefined ? { __injectedMetadata: options.inputMetadata } : {}),
-        },
+      if (primaryInput !== undefined && node.id === primaryInput.id) {
+        return {
+          ...node,
+          params: {
+            ...node.params,
+            ...(options.inputText !== undefined ? { sourceMode: 'inline', text: options.inputText } : {}),
+            ...(options.inputMetadata !== undefined ? { __injectedMetadata: options.inputMetadata } : {}),
+          },
+        }
       }
+      if (
+        options.embeddingModelOverride !== undefined
+        && options.embeddingModelOverride.trim().length > 0
+        && (node.type === 'context.embedding_retriever' || node.type === 'model.embedding_classifier')
+      ) {
+        return {
+          ...node,
+          params: {
+            ...node.params,
+            embeddingModel: options.embeddingModelOverride.trim(),
+          },
+        }
+      }
+      return node
     }),
   }
 }
@@ -401,6 +421,7 @@ export class WorkflowEngine {
           emit('running')
         },
         callLlm: hooks.callLlm,
+        ...(hooks.callEmbedding !== undefined ? { callEmbedding: hooks.callEmbedding } : {}),
         readWorkspaceFile: hooks.readWorkspaceFile,
         writeWorkspaceFile: hooks.writeWorkspaceFile,
         ...(hooks.listRecentRuns !== undefined ? { listRecentRuns: hooks.listRecentRuns } : {}),
@@ -418,17 +439,26 @@ export class WorkflowEngine {
               `Recursion guard blocked nested workflow "${subSlug}": max nesting depth (${String(MAX_SUBWORKFLOW_DEPTH)}) exceeded.`,
             )
           }
-          if (subWorkflow.nodes.some(subNode => subNode.type === 'eval.workflow_benchmark')) {
+          if (subWorkflow.nodes.some(subNode => subNode.type === 'eval.workflow_benchmark' || subNode.type === 'eval.pareto_compare')) {
             throw new Error(
-              `Recursion guard blocked target workflow "${subSlug}" because it contains an eval.workflow_benchmark node.`,
+              `Recursion guard blocked target workflow "${subSlug}" because it contains a benchmark/comparator node.`,
             )
           }
           const prepared = injectInputIntoWorkflow(subWorkflow, subOptions)
+          const subActiveModel = subOptions?.activeModelOverride ?? hooks.activeModel
+          const subCallLlm = subOptions?.activeModelOverride !== undefined
+            ? (req: NodeLlmRequest) => hooks.callLlm({
+                ...req,
+                provider: req.provider ?? subActiveModel.provider,
+                model: req.model ?? subActiveModel.model,
+              })
+            : hooks.callLlm
           return this.execute(prepared, {
             workspaceRoot: hooks.workspaceRoot,
-            activeModel: hooks.activeModel,
+            activeModel: subActiveModel,
             signal: hooks.signal,
-            callLlm: hooks.callLlm,
+            callLlm: subCallLlm,
+            ...(hooks.callEmbedding !== undefined ? { callEmbedding: hooks.callEmbedding } : {}),
             readWorkspaceFile: hooks.readWorkspaceFile,
             writeWorkspaceFile: hooks.writeWorkspaceFile,
             ...(hooks.listRecentRuns !== undefined ? { listRecentRuns: hooks.listRecentRuns } : {}),
