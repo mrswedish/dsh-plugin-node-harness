@@ -5,11 +5,12 @@
  * workflow manifest metadata. Nothing is a black box.
  */
 
-import { useState, type ChangeEvent, type ReactNode } from 'react'
+import { useMemo, useState, type ChangeEvent, type ReactNode } from 'react'
 import type {
   LiveRunState,
   NodeLiveStream,
   NodeTraceRecord,
+  RunHistoryEntry,
   WorkflowDocument,
   WorkflowManifest,
   WorkflowNodeInstance,
@@ -25,11 +26,69 @@ export interface TraceInspectorProps {
   readonly workflow: WorkflowDocument
   readonly selectedNode: WorkflowNodeInstance | null
   readonly liveRun: LiveRunState | null
+  readonly compareRun: LiveRunState | null
+  readonly recentRuns: readonly RunHistoryEntry[]
+  readonly onLoadCompareRun: (workflowSlug: string, runId: string) => void
+  readonly onClearCompareRun: () => void
   readonly onUpdateManifest: (manifest: WorkflowManifest) => void
   readonly onClose: () => void
 }
 
-type InspectorTab = 'trace' | 'output' | 'manifest'
+type InspectorTab = 'trace' | 'output' | 'diff' | 'manifest'
+
+interface LineDiffRow {
+  readonly kind: 'same' | 'add' | 'del'
+  readonly text: string
+}
+
+/** Lightweight zero-dependency LCS line diff (capped safely for instant UI rendering). */
+function computeLineDiff(beforeText: string, afterText: string): readonly LineDiffRow[] {
+  const a = beforeText.replace(/\r\n/gu, '\n').split('\n').slice(0, 180)
+  const b = afterText.replace(/\r\n/gu, '\n').split('\n').slice(0, 180)
+  const m = a.length
+  const n = b.length
+  const dp: number[][] = Array.from({ length: m + 1 }, () => new Array<number>(n + 1).fill(0))
+  for (let i = m - 1; i >= 0; i -= 1) {
+    const row = dp[i]!
+    const nextRow = dp[i + 1]!
+    for (let j = n - 1; j >= 0; j -= 1) {
+      row[j] = a[i] === b[j]
+        ? (nextRow[j + 1] ?? 0) + 1
+        : Math.max(nextRow[j] ?? 0, row[j + 1] ?? 0)
+    }
+  }
+  const out: LineDiffRow[] = []
+  let i = 0
+  let j = 0
+  while (i < m && j < n) {
+    if (a[i] === b[j]) {
+      out.push({ kind: 'same', text: a[i]! })
+      i += 1
+      j += 1
+    } else if ((dp[i + 1]?.[j] ?? 0) >= (dp[i]?.[j + 1] ?? 0)) {
+      out.push({ kind: 'del', text: a[i]! })
+      i += 1
+    } else {
+      out.push({ kind: 'add', text: b[j]! })
+      j += 1
+    }
+  }
+  while (i < m) {
+    out.push({ kind: 'del', text: a[i]! })
+    i += 1
+  }
+  while (j < n) {
+    out.push({ kind: 'add', text: b[j]! })
+    j += 1
+  }
+  return out
+}
+
+function formatSignedDelta(delta: number, unit: string): string {
+  if (delta === 0) return `0${unit}`
+  const sign = delta > 0 ? '+' : ''
+  return `${sign}${String(delta)}${unit}`
+}
 
 function stringifyPretty(value: unknown): string {
   if (typeof value === 'string') return value
@@ -227,12 +286,16 @@ function renderLiveStreamBody(stream: NodeLiveStream, t: LocalTranslateFn): Reac
   )
 }
 
-/** Right-side Transparency Inspector with Node Trace, Final Output, and Manifest tabs. */
+/** Right-side Transparency Inspector with Node Trace, Final Output, Run Diff, and Manifest tabs. */
 export function TraceInspector({
   t,
   workflow,
   selectedNode,
   liveRun,
+  compareRun,
+  recentRuns,
+  onLoadCompareRun,
+  onClearCompareRun,
   onUpdateManifest,
   onClose,
 }: TraceInspectorProps): ReactNode {
@@ -241,6 +304,22 @@ export function TraceInspector({
   const selectedStatus = selectedNode !== null ? liveRun?.nodeStatuses[selectedNode.id] : undefined
   const selectedLiveStream = selectedNode !== null ? liveRun?.liveStreamsByNodeId?.[selectedNode.id] : undefined
   const manifest = workflow.manifest
+
+  const comparableRuns = useMemo(() => (
+    recentRuns.filter(r => liveRun === null || r.runId !== liveRun.runId)
+  ), [recentRuns, liveRun])
+
+  const previousSameWorkflowRun = useMemo(() => {
+    if (liveRun === null) return comparableRuns[0]
+    return comparableRuns.find(r => r.workflowSlug === liveRun.workflowSlug) ?? comparableRuns[0]
+  }, [comparableRuns, liveRun])
+
+  const outputDiffRows = useMemo(() => {
+    if (liveRun === null || compareRun === null) return []
+    const aText = compareRun.summary?.finalOutput !== undefined ? stringifyPretty(compareRun.summary.finalOutput) : ''
+    const bText = liveRun.summary?.finalOutput !== undefined ? stringifyPretty(liveRun.summary.finalOutput) : ''
+    return computeLineDiff(aText, bText)
+  }, [liveRun, compareRun])
 
   const updateManifestField = (patch: Partial<WorkflowManifest>): void => {
     onUpdateManifest({
@@ -291,6 +370,15 @@ export function TraceInspector({
           onClick={() => { setTab('output') }}
         >
           {t('inspectorTabOutput')}
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'diff'}
+          className={`${css.inspectorTab} ${tab === 'diff' ? css.inspectorTabActive : ''}`}
+          onClick={() => { setTab('diff') }}
+        >
+          {t('inspectorTabDiff')}
         </button>
         <button
           type="button"
@@ -389,6 +477,175 @@ export function TraceInspector({
                 <div className={css.traceSectionTitle}>{t('sectionTracePath')}</div>
                 <code className={css.pathBlock}>{liveRun.summary.runDir}</code>
               </div>
+            </>
+          )}
+        </div>
+      )}
+
+      {tab === 'diff' && (
+        <div className={css.inspectorBody}>
+          {liveRun === null ? (
+            <div className={css.inspectorEmpty}>{t('diffNoRuns')}</div>
+          ) : (
+            <>
+              <div className={css.traceSection}>
+                <label className={css.widgetLabel}>{t('diffSelectBaseline')}</label>
+                <div className={css.widgetPathRow}>
+                  <select
+                    className={`${css.widgetSelect} ${css.widgetPathInput}`}
+                    value={compareRun !== null ? `${compareRun.workflowSlug}::${compareRun.runId}` : ''}
+                    onChange={(event: ChangeEvent<HTMLSelectElement>) => {
+                      const raw = event.target.value
+                      if (raw.length === 0) {
+                        onClearCompareRun()
+                        return
+                      }
+                      const [slug, runId] = raw.split('::')
+                      if (slug && runId) onLoadCompareRun(slug, runId)
+                    }}
+                  >
+                    <option value="">{comparableRuns.length > 0 ? '— Select baseline run (A) —' : t('noRunsYet')}</option>
+                    {comparableRuns.map(run => (
+                      <option key={`${run.workflowSlug}::${run.runId}`} value={`${run.workflowSlug}::${run.runId}`}>
+                        {`${run.status.toUpperCase()} · ${run.workflowName} · ${run.runId}`}
+                      </option>
+                    ))}
+                  </select>
+                  {previousSameWorkflowRun !== undefined && compareRun?.runId !== previousSameWorkflowRun.runId && (
+                    <button
+                      type="button"
+                      className={css.widgetBrowseButton}
+                      onClick={() => { onLoadCompareRun(previousSameWorkflowRun.workflowSlug, previousSameWorkflowRun.runId) }}
+                    >
+                      {t('diffComparePrevious')}
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {compareRun === null ? (
+                <div className={css.inspectorEmpty}>
+                  {comparableRuns.length === 0 ? t('diffNoRuns') : t('diffComparePrevious')}
+                </div>
+              ) : (
+                <>
+                  <div className={css.traceMetricsGrid}>
+                    <div className={css.metricBox}>
+                      <span className={css.metricLabel}>Status (A → B)</span>
+                      <span className={css.metricValue}>{`${compareRun.status.toUpperCase()} → ${liveRun.status.toUpperCase()}`}</span>
+                    </div>
+                    <div className={css.metricBox}>
+                      <span className={css.metricLabel}>{`${t('sectionLatency')} Δ`}</span>
+                      {(() => {
+                        const delta = liveRun.totalDurationMs - compareRun.totalDurationMs
+                        return (
+                          <span className={`${css.metricValue} ${delta < 0 ? css.diffBetter : delta > 0 ? css.diffWorse : ''}`}>
+                            {`${String(compareRun.totalDurationMs)} → ${String(liveRun.totalDurationMs)} ms (${formatSignedDelta(delta, ' ms')})`}
+                          </span>
+                        )
+                      })()}
+                    </div>
+                    <div className={css.metricBox}>
+                      <span className={css.metricLabel}>{`${t('sectionTokens')} Δ`}</span>
+                      {(() => {
+                        const tokA = compareRun.summary?.tokenUsage.totalTokens ?? 0
+                        const tokB = liveRun.summary?.tokenUsage.totalTokens ?? 0
+                        const delta = tokB - tokA
+                        return (
+                          <span className={`${css.metricValue} ${delta < 0 ? css.diffBetter : delta > 0 ? css.diffWorse : ''}`}>
+                            {`${String(tokA)} → ${String(tokB)} (${formatSignedDelta(delta, '')})`}
+                          </span>
+                        )
+                      })()}
+                    </div>
+                    <div className={css.metricBox}>
+                      <span className={css.metricLabel}>Models (A → B)</span>
+                      <span className={css.metricValue}>{`${compareRun.activeModel.model} → ${liveRun.activeModel.model}`}</span>
+                    </div>
+                  </div>
+
+                  {(() => {
+                    const keys = new Set([
+                      ...Object.keys(compareRun.summary?.metrics ?? {}),
+                      ...Object.keys(liveRun.summary?.metrics ?? {}),
+                    ])
+                    if (keys.size === 0) return null
+                    return (
+                      <div className={css.traceSection}>
+                        <div className={css.traceSectionTitle}>Meta-Harness metrics Δ</div>
+                        <div className={css.diffNodeList}>
+                          {[...keys].map((key) => {
+                            const va = compareRun.summary?.metrics?.[key]
+                            const vb = liveRun.summary?.metrics?.[key]
+                            const numDelta = typeof va === 'number' && typeof vb === 'number'
+                              ? Number((vb - va).toFixed(4))
+                              : null
+                            return (
+                              <div key={key} className={css.diffNodeRow}>
+                                <span className={css.diffNodeName}>{key}</span>
+                                <span className={css.diffNodeMeta}>
+                                  {`${String(va ?? '—')} → ${String(vb ?? '—')}`}
+                                  {numDelta !== null && numDelta !== 0 ? ` (${numDelta > 0 ? '+' : ''}${String(numDelta)})` : ''}
+                                </span>
+                              </div>
+                            )
+                          })}
+                        </div>
+                      </div>
+                    )
+                  })()}
+
+                  <div className={css.traceSection}>
+                    <div className={css.traceSectionTitle}>{t('diffPerNodeTitle')}</div>
+                    <div className={css.diffNodeList}>
+                      {[...new Set([
+                        ...Object.keys(compareRun.tracesByNodeId),
+                        ...Object.keys(liveRun.tracesByNodeId),
+                      ])].map((nodeId) => {
+                        const ta = compareRun.tracesByNodeId[nodeId]
+                        const tb = liveRun.tracesByNodeId[nodeId]
+                        const stA = ta?.status ?? '—'
+                        const stB = tb?.status ?? '—'
+                        const changed = stA !== stB
+                        const msA = ta?.durationMs ?? 0
+                        const msB = tb?.durationMs ?? 0
+                        return (
+                          <div key={nodeId} className={`${css.diffNodeRow} ${changed ? css.diffNodeRowChanged : ''}`}>
+                            <span className={css.diffNodeName}>{tb?.nodeTitle ?? ta?.nodeTitle ?? nodeId}</span>
+                            <span className={css.diffNodeMeta}>
+                              {`${stA} (${String(msA)}ms) → ${stB} (${String(msB)}ms)`}
+                            </span>
+                          </div>
+                        )
+                      })}
+                    </div>
+                  </div>
+
+                  <div className={css.traceSection}>
+                    <div className={css.traceSectionTitle}>{t('diffOutputTitle')}</div>
+                    {outputDiffRows.every(r => r.kind === 'same') ? (
+                      <div className={css.inspectorEmpty}>{t('diffIdentical')}</div>
+                    ) : (
+                      <pre className={css.diffPre}>
+                        {outputDiffRows.map((row, idx) => (
+                          <div
+                            key={idx}
+                            className={
+                              row.kind === 'add'
+                                ? css.diffLineAdd
+                                : row.kind === 'del'
+                                  ? css.diffLineDel
+                                  : css.diffLineSame
+                            }
+                          >
+                            {`${row.kind === 'add' ? '+ ' : row.kind === 'del' ? '- ' : '  '}${row.text}`}
+                          </div>
+                        ))}
+                      </pre>
+                    )}
+                  </div>
+                </>
+              )}
             </>
           )}
         </div>

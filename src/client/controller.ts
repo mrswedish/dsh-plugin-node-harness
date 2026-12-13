@@ -38,7 +38,10 @@ export interface NodeHarnessState {
   saving: boolean
   selectedNodeId: string | null
   liveRun: LiveRunState | null
+  compareRun: LiveRunState | null
   recentRuns: readonly RunHistoryEntry[]
+  canUndo: boolean
+  canRedo: boolean
 }
 
 const INITIAL_STATE: NodeHarnessState = {
@@ -56,7 +59,10 @@ const INITIAL_STATE: NodeHarnessState = {
   saving: false,
   selectedNodeId: null,
   liveRun: null,
+  compareRun: null,
   recentRuns: [],
+  canUndo: false,
+  canRedo: false,
 }
 
 /** Resolve the currently active model (preferring active session selection over Host default). */
@@ -82,6 +88,10 @@ export class NodeHarnessController {
   private pollTimer: ReturnType<typeof setTimeout> | undefined
   private noticeTimer: ReturnType<typeof setTimeout> | undefined
   private disposed = false
+  private undoStack: WorkflowDocument[] = []
+  private redoStack: WorkflowDocument[] = []
+  private lastCoalesceKey = ''
+  private lastCoalesceMs = 0
 
   constructor(
     private readonly connection: Pick<ConnectionHandle, 'rpc'>,
@@ -112,6 +122,7 @@ export class NodeHarnessController {
         workspaceRoot !== undefined ? { workspaceRoot } : {},
       )
       if (this.disposed) return
+      this.resetHistory()
       this.store.update((draft) => {
         draft.phase = 'ready'
         draft.error = null
@@ -123,7 +134,10 @@ export class NodeHarnessController {
         draft.workflow = data.defaultWorkflow
         draft.dirty = false
         draft.selectedNodeId = data.defaultWorkflow.nodes[0]?.id ?? null
+        draft.compareRun = null
         draft.recentRuns = data.recentRuns
+        draft.canUndo = false
+        draft.canRedo = false
       })
     } catch (error: unknown) {
       if (this.disposed) return
@@ -144,12 +158,16 @@ export class NodeHarnessController {
         ...(workspaceRoot ? { workspaceRoot } : {}),
       })
       if (this.disposed) return
+      this.resetHistory()
       this.store.update((draft) => {
         draft.workflow = workflow
         draft.dirty = false
         draft.error = null
         draft.liveRun = null
+        draft.compareRun = null
         draft.selectedNodeId = workflow.nodes[0]?.id ?? null
+        draft.canUndo = false
+        draft.canRedo = false
       })
     } catch (error: unknown) {
       this.setError(error)
@@ -212,12 +230,16 @@ export class NodeHarnessController {
     try {
       const parsed = workflowDocumentSchema.parse(JSON.parse(rawJson))
       this.stopPolling()
+      this.resetHistory()
       this.store.update((draft) => {
         draft.workflow = parsed
         draft.dirty = true
         draft.error = null
         draft.liveRun = null
+        draft.compareRun = null
         draft.selectedNodeId = parsed.nodes[0]?.id ?? null
+        draft.canUndo = false
+        draft.canRedo = false
       })
       this.flashNotice(`Imported "${parsed.manifest.name}" — click Save to persist in .dsh-workflows/.`)
     } catch (error: unknown) {
@@ -225,26 +247,91 @@ export class NodeHarnessController {
     }
   }
 
-  /** Mutate the in-memory workflow graph and mark unsaved changes. */
-  updateWorkflow(updater: (current: WorkflowDocument) => WorkflowDocument): void {
+  /** Mutate the in-memory workflow graph, push an undo snapshot, and mark unsaved changes. */
+  updateWorkflow(updater: (current: WorkflowDocument) => WorkflowDocument, coalesceKey?: string): void {
     const current = this.store.getSnapshot().workflow
     if (current === null) return
     const next = updater(current)
+    if (next === current) return
+    const now = Date.now()
+    const shouldCoalesce = coalesceKey !== undefined
+      && coalesceKey.length > 0
+      && coalesceKey === this.lastCoalesceKey
+      && now - this.lastCoalesceMs < 700
+      && this.undoStack.length > 0
+    if (!shouldCoalesce) {
+      this.undoStack.push(current)
+      if (this.undoStack.length > 30) this.undoStack.shift()
+    }
+    this.lastCoalesceKey = coalesceKey ?? ''
+    this.lastCoalesceMs = now
+    this.redoStack = []
     this.store.update((draft) => {
       draft.workflow = next
       draft.dirty = true
+      draft.canUndo = this.undoStack.length > 0
+      draft.canRedo = false
+    })
+  }
+
+  /** Step backward to the previous workflow graph snapshot (Cmd+Z / Ctrl+Z). */
+  undo(): void {
+    const current = this.store.getSnapshot().workflow
+    const previous = this.undoStack.pop()
+    if (current === null || previous === undefined) return
+    this.redoStack.push(current)
+    this.lastCoalesceKey = ''
+    this.store.update((draft) => {
+      draft.workflow = previous
+      draft.dirty = true
+      draft.canUndo = this.undoStack.length > 0
+      draft.canRedo = this.redoStack.length > 0
+    })
+  }
+
+  /** Step forward to an undone workflow graph snapshot (Cmd+Shift+Z / Ctrl+Y). */
+  redo(): void {
+    const current = this.store.getSnapshot().workflow
+    const next = this.redoStack.pop()
+    if (current === null || next === undefined) return
+    this.undoStack.push(current)
+    this.lastCoalesceKey = ''
+    this.store.update((draft) => {
+      draft.workflow = next
+      draft.dirty = true
+      draft.canUndo = this.undoStack.length > 0
+      draft.canRedo = this.redoStack.length > 0
     })
   }
 
   /** Update one node parameter value directly from an inline node widget. */
   updateNodeParam(nodeId: string, key: string, value: unknown): void {
+    this.updateWorkflow(
+      current => ({
+        ...current,
+        nodes: current.nodes.map(node => (
+          node.id === nodeId
+            ? { ...node, params: { ...node.params, [key]: value } }
+            : node
+        )),
+      }),
+      `param:${nodeId}:${key}`,
+    )
+  }
+
+  /** Rename a node instance's custom display title on the canvas. */
+  renameNode(nodeId: string, nextLabel: string): void {
+    const trimmed = nextLabel.trim()
     this.updateWorkflow(current => ({
       ...current,
-      nodes: current.nodes.map(node => (
-        node.id === nodeId
-          ? { ...node, params: { ...node.params, [key]: value } }
-          : node
-      )),
+      nodes: current.nodes.map((node) => {
+        if (node.id !== nodeId) return node
+        if (trimmed.length === 0) {
+          const { label: _removed, ...rest } = node
+          return rest
+        }
+        return { ...node, label: trimmed }
+      }),
     }))
   }
 
@@ -385,6 +472,32 @@ export class NodeHarnessController {
     }
   }
 
+  /** Load a second historical run for side-by-side Run-to-Run Diff comparison in the Trace Inspector. */
+  async loadCompareRun(workflowSlug: string, runId: string): Promise<void> {
+    try {
+      const workspaceRoot = this.store.getSnapshot().workspaceRoot || this.readWorkspaceRoot()
+      const loaded = await this.rpcCall<LiveRunState>(NODE_HARNESS_ENDPOINTS.runsLoad, {
+        workflowSlug,
+        runId,
+        ...(workspaceRoot ? { workspaceRoot } : {}),
+      })
+      if (this.disposed) return
+      this.store.update((draft) => {
+        draft.compareRun = loaded
+        draft.error = null
+      })
+    } catch (error: unknown) {
+      this.setError(error)
+    }
+  }
+
+  /** Clear the currently loaded baseline comparison run. */
+  clearCompareRun(): void {
+    this.store.update((draft) => {
+      draft.compareRun = null
+    })
+  }
+
   /** Browse directories and files strictly inside the active workspace. */
   async browseWorkspace(dir?: string): Promise<WorkspaceBrowseResult> {
     const workspaceRoot = this.store.getSnapshot().workspaceRoot || this.readWorkspaceRoot()
@@ -420,6 +533,13 @@ export class NodeHarnessController {
       this.noticeTimer = undefined
     }
     this.abort.abort()
+  }
+
+  private resetHistory(): void {
+    this.undoStack = []
+    this.redoStack = []
+    this.lastCoalesceKey = ''
+    this.lastCoalesceMs = 0
   }
 
   private schedulePoll(runId: string): void {

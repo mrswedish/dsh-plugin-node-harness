@@ -72,6 +72,9 @@ export interface NodeHarnessInjected {
   readonly saveWorkflowAs: (newName: string) => void
   readonly importWorkflowJson: (rawJson: string) => void
   readonly updateNodeParam: (nodeId: string, key: string, value: unknown) => void
+  readonly renameNode: (nodeId: string, nextLabel: string) => void
+  readonly undo: () => void
+  readonly redo: () => void
   readonly setGraphNodesAndEdges: (nodes: readonly WorkflowNodeInstance[], edges: readonly WorkflowEdgeInstance[]) => void
   readonly updateManifest: (manifest: WorkflowManifest) => void
   readonly addNode: (type: string, position: { readonly x: number; readonly y: number }) => void
@@ -80,6 +83,8 @@ export interface NodeHarnessInjected {
   readonly startRun: () => void
   readonly cancelRun: () => void
   readonly loadRun: (workflowSlug: string, runId: string) => void
+  readonly loadCompareRun: (workflowSlug: string, runId: string) => void
+  readonly clearCompareRun: () => void
   readonly browseWorkspace: (dir?: string) => Promise<WorkspaceBrowseResult>
 }
 
@@ -185,6 +190,9 @@ export function NodeHarnessPage({
   saveWorkflowAs,
   importWorkflowJson,
   updateNodeParam,
+  renameNode,
+  undo,
+  redo,
   setGraphNodesAndEdges,
   updateManifest,
   addNode,
@@ -193,6 +201,8 @@ export function NodeHarnessPage({
   startRun,
   cancelRun,
   loadRun,
+  loadCompareRun,
+  clearCompareRun,
   browseWorkspace,
 }: NodeHarnessPageProps): ReactNode {
   const colorScheme = useTheme(snapshot => snapshot.active.colorScheme)
@@ -302,6 +312,7 @@ export function NodeHarnessPage({
           availableWorkflows: state.workflows,
           onParamChange: updateNodeParam,
           onOpenPathPicker: handleOpenPathPicker,
+          onRename: renameNode,
           onDelete: deleteNode,
           onInspect: handleInspectNode,
         },
@@ -319,6 +330,7 @@ export function NodeHarnessPage({
     effectiveModel,
     updateNodeParam,
     handleOpenPathPicker,
+    renameNode,
     deleteNode,
     handleInspectNode,
   ])
@@ -544,10 +556,9 @@ export function NodeHarnessPage({
     setContextMenu({ kind: 'edge', edgeId: edge.id, x, y })
   }, [selectNode])
 
-  // Reliable keyboard delete for selected edge or selected node (ignoring text inputs).
+  // Reliable keyboard shortcuts for Undo/Redo and Delete (ignoring text inputs).
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.key !== 'Backspace' && event.key !== 'Delete') return
       const target = event.target as HTMLElement | null
       if (
         target !== null
@@ -555,6 +566,22 @@ export function NodeHarnessPage({
       ) {
         return
       }
+      const mod = event.metaKey || event.ctrlKey
+      if (mod && event.key.toLowerCase() === 'z') {
+        event.preventDefault()
+        if (event.shiftKey) {
+          redo()
+        } else {
+          undo()
+        }
+        return
+      }
+      if (mod && event.key.toLowerCase() === 'y') {
+        event.preventDefault()
+        redo()
+        return
+      }
+      if (event.key !== 'Backspace' && event.key !== 'Delete') return
       if (selectedEdgeId !== null) {
         event.preventDefault()
         removeEdgeById(selectedEdgeId)
@@ -565,7 +592,7 @@ export function NodeHarnessPage({
     }
     window.addEventListener('keydown', onKeyDown)
     return () => { window.removeEventListener('keydown', onKeyDown) }
-  }, [selectedEdgeId, state.selectedNodeId, removeEdgeById, deleteNode])
+  }, [selectedEdgeId, state.selectedNodeId, removeEdgeById, deleteNode, undo, redo])
 
   const openAddMenuAtToolbar = useCallback((): void => {
     const center = flowRef.current?.screenToFlowPosition({ x: window.innerWidth * 0.45, y: window.innerHeight * 0.42 })
@@ -790,6 +817,26 @@ export function NodeHarnessPage({
           </div>
 
           <div className={css.toolbarGroup}>
+            <button
+              type="button"
+              className={css.toolbarButton}
+              disabled={!state.canUndo}
+              title={`${ui('undo')} (⌘Z / Ctrl+Z)`}
+              aria-label={ui('undo')}
+              onClick={undo}
+            >
+              ↶
+            </button>
+            <button
+              type="button"
+              className={css.toolbarButton}
+              disabled={!state.canRedo}
+              title={`${ui('redo')} (⇧⌘Z / Ctrl+Y)`}
+              aria-label={ui('redo')}
+              onClick={redo}
+            >
+              ↷
+            </button>
             <button type="button" className={css.toolbarButton} onClick={openAddMenuAtToolbar}>
               {`+ ${ui('addNode')}`}
             </button>
@@ -1050,6 +1097,10 @@ export function NodeHarnessPage({
             workflow={workflow}
             selectedNode={selectedNode}
             liveRun={state.liveRun}
+            compareRun={state.compareRun}
+            recentRuns={state.recentRuns}
+            onLoadCompareRun={loadCompareRun}
+            onClearCompareRun={clearCompareRun}
             onUpdateManifest={updateManifest}
             onClose={() => { setInspectorOpen(false) }}
           />

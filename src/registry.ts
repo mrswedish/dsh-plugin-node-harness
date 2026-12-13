@@ -1,6 +1,6 @@
 /**
  * Typed Node Registry for `@deepseek-ai/dsh-plugin-node-harness`.
- * Registers all 26 Step-1, Meta-Harness, embedding, decision-cascade, benchmark, and preview nodes.
+ * Registers all 28 Step-1, Meta-Harness, embedding, decision-cascade, batch, privacy, benchmark, and preview nodes.
  */
 
 import type { NodeDefinition, NodeDefinitionSummary } from './types.ts'
@@ -13,12 +13,14 @@ import { lexicalRouterNode } from './nodes/lexical-router.ts'
 import { embeddingClassifierNode } from './nodes/embedding-classifier.ts'
 import { decisionModelNode } from './nodes/decision-model.ts'
 import { branchMergeNode } from './nodes/branch-merge.ts'
+import { forEachFileNode } from './nodes/for-each-file.ts'
 import { mapReduceChunksNode } from './nodes/map-reduce-chunks.ts'
 import { llmModelRunnerNode } from './nodes/llm-runner.ts'
 import { selfRepairLlmNode } from './nodes/self-repair-llm.ts'
 import { formatSourceGateNode } from './nodes/format-gate.ts'
 import { schemaLandingGateNode } from './nodes/schema-landing-gate.ts'
 import { hallucinationGateNode } from './nodes/hallucination-gate.ts'
+import { piiRedactorNode } from './nodes/pii-redactor.ts'
 import { humanReviewGateNode } from './nodes/human-review-gate.ts'
 import { deterministicScorerNode } from './nodes/deterministic-scorer.ts'
 import { llmJudgeNode } from './nodes/llm-judge.ts'
@@ -101,12 +103,14 @@ export function createDefaultNodeRegistry(): NodeRegistry {
   registry.register(embeddingClassifierNode)
   registry.register(decisionModelNode)
   registry.register(branchMergeNode)
+  registry.register(forEachFileNode)
   registry.register(mapReduceChunksNode)
   registry.register(llmModelRunnerNode)
   registry.register(selfRepairLlmNode)
   registry.register(formatSourceGateNode)
   registry.register(schemaLandingGateNode)
   registry.register(hallucinationGateNode)
+  registry.register(piiRedactorNode)
   registry.register(humanReviewGateNode)
   registry.register(deterministicScorerNode)
   registry.register(llmJudgeNode)

@@ -5,12 +5,15 @@
  * - Structured data: `.json`, `.jsonl`, `.yaml`, `.yml`, `.csv`, `.tsv`
  * - Markup & subtitles/transcripts: `.html`, `.htm`, `.xml`, `.vtt`, `.srt`, `.rtf`
  * - Microsoft Office Open XML (pure Node `zlib` ZIP reader): `.docx`, `.pptx`, `.xlsx`
- * - PDF (`.pdf`): uses `pdftotext` when installed on host, with pure-Node stream fallback.
+ * - PDF (`.pdf`): uses `pdftotext` when installed on host, automatically falls back to
+ *   local OCR (`pdftoppm` + `tesseract`) for scanned image-only PDFs, and finally a pure-Node fallback.
+ * - Images (`.png`, `.jpg`, `.jpeg`, `.webp`, `.tif`, `.tiff`): local OCR via `tesseract`.
  */
 
 import { execFile } from 'node:child_process'
-import { readFile } from 'node:fs/promises'
-import { extname } from 'node:path'
+import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { extname, join } from 'node:path'
 import { promisify } from 'node:util'
 import { inflateRawSync } from 'node:zlib'
 
@@ -25,6 +28,7 @@ export const SUPPORTED_DOCUMENT_EXTENSIONS = new Set([
   '.vtt', '.srt', '.rtf',
   '.docx', '.pptx', '.xlsx',
   '.pdf',
+  '.png', '.jpg', '.jpeg', '.webp', '.tif', '.tiff',
 ])
 
 /** Result of extracting readable text from a local workspace file. */
@@ -299,6 +303,91 @@ function stripRtf(raw: string): string {
     .trim()
 }
 
+let cachedTesseractLang: string | null | undefined
+
+async function resolveTesseractLang(): Promise<string | null> {
+  if (cachedTesseractLang !== undefined) return cachedTesseractLang
+  try {
+    const { stdout } = await execFileAsync('tesseract', ['--list-langs'], { timeout: 10_000 })
+    const langs = new Set(
+      stdout
+        .split(/\r?\n/u)
+        .map(l => l.trim().toLowerCase())
+        .filter(l => l.length > 0 && !l.startsWith('list of')),
+    )
+    if (langs.has('swe') && langs.has('eng')) {
+      cachedTesseractLang = 'swe+eng'
+    } else if (langs.has('swe')) {
+      cachedTesseractLang = 'swe'
+    } else if (langs.has('eng')) {
+      cachedTesseractLang = 'eng'
+    } else {
+      const first = [...langs].find(l => l !== 'osd')
+      cachedTesseractLang = first ?? 'eng'
+    }
+    return cachedTesseractLang
+  } catch {
+    cachedTesseractLang = null
+    return null
+  }
+}
+
+async function runTesseractOnImage(imagePath: string): Promise<{ text: string; lang: string }> {
+  const lang = await resolveTesseractLang()
+  if (lang === null) {
+    throw new Error('Local OCR requires tesseract (install via "brew install tesseract tesseract-lang").')
+  }
+  const { stdout } = await execFileAsync('tesseract', [imagePath, 'stdout', '-l', lang, '--psm', '6'], {
+    maxBuffer: 25 * 1024 * 1024,
+    timeout: 60_000,
+  })
+  return { text: stdout.trim(), lang }
+}
+
+const MAX_PDF_OCR_PAGES = 12
+
+async function ocrScannedPdf(absolutePath: string): Promise<{ text: string; notes: string[] } | null> {
+  const lang = await resolveTesseractLang()
+  if (lang === null) return null
+
+  const workDir = await mkdtemp(join(tmpdir(), 'dsh-pdf-ocr-'))
+  try {
+    const prefix = join(workDir, 'page')
+    await execFileAsync('pdftoppm', ['-png', '-r', '200', '-f', '1', '-l', String(MAX_PDF_OCR_PAGES), absolutePath, prefix], {
+      timeout: 60_000,
+    })
+    const pageFiles = (await readdir(workDir))
+      .filter(name => name.endsWith('.png'))
+      .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
+    if (pageFiles.length === 0) return null
+
+    const pageTexts: string[] = []
+    for (let i = 0; i < pageFiles.length; i += 1) {
+      const imgPath = join(workDir, pageFiles[i]!)
+      const { stdout } = await execFileAsync('tesseract', [imgPath, 'stdout', '-l', lang], {
+        maxBuffer: 25 * 1024 * 1024,
+        timeout: 60_000,
+      })
+      const cleaned = stdout.trim()
+      if (cleaned.length > 0) {
+        pageTexts.push(pageFiles.length > 1 ? `--- Page ${String(i + 1)} ---\n${cleaned}` : cleaned)
+      }
+    }
+    if (pageTexts.length === 0) return null
+    const langHint = lang.includes('swe')
+      ? `OCR via local pdftoppm + tesseract (${lang}, ${String(pageFiles.length)} page(s)).`
+      : `OCR via local pdftoppm + tesseract (${lang}, ${String(pageFiles.length)} page(s) — install "brew install tesseract-lang" for Swedish å/ä/ö OCR).`
+    return {
+      text: pageTexts.join('\n\n'),
+      notes: [langHint],
+    }
+  } catch {
+    return null
+  } finally {
+    await rm(workDir, { recursive: true, force: true })
+  }
+}
+
 async function extractPdfText(absolutePath: string, buffer: Buffer): Promise<{ text: string; notes: string[] }> {
   try {
     const { stdout } = await execFileAsync('pdftotext', ['-layout', '-enc', 'UTF-8', absolutePath, '-'], {
@@ -306,11 +395,19 @@ async function extractPdfText(absolutePath: string, buffer: Buffer): Promise<{ t
       timeout: 30_000,
     })
     const cleaned = stdout.replace(/\f/gu, '\n\n---\n\n').trim()
-    if (cleaned.length > 0) {
+    // Require >= 25 non-whitespace characters before accepting as a text-layer PDF;
+    // otherwise treat as a scanned image-only PDF and run local OCR automatically.
+    if (cleaned.replace(/\s+/gu, '').length >= 25) {
       return { text: cleaned, notes: ['Extracted PDF text via host pdftotext (UTF-8).'] }
     }
   } catch {
-    // Fall back to lightweight literal text extraction if pdftotext is unavailable.
+    // Fall through to local OCR / lightweight stream fallback.
+  }
+
+  // Scanned image-only PDF: render pages with pdftoppm and OCR locally with tesseract.
+  const ocrResult = await ocrScannedPdf(absolutePath)
+  if (ocrResult !== null && ocrResult.text.length > 0) {
+    return ocrResult
   }
 
   // Fallback: extract printable ASCII/UTF-8 text strings from PDF content streams `(text) Tj`.
@@ -324,7 +421,7 @@ async function extractPdfText(absolutePath: string, buffer: Buffer): Promise<{ t
       notes: ['Extracted basic PDF text via built-in fallback (install poppler/pdftotext for full layout fidelity).'],
     }
   }
-  throw new Error('Could not extract text from PDF (scanned image-only PDF or missing pdftotext).')
+  throw new Error('Could not extract text from PDF (scanned image-only PDF — install "brew install poppler tesseract tesseract-lang" for local OCR).')
 }
 
 /**
@@ -346,6 +443,19 @@ export async function extractDocumentFromFile(absolutePath: string): Promise<Ext
     case '.pdf': {
       const res = await extractPdfText(absolutePath, buffer)
       return { text: res.text, format: 'pdf', notes: res.notes }
+    }
+    case '.png':
+    case '.jpg':
+    case '.jpeg':
+    case '.webp':
+    case '.tif':
+    case '.tiff': {
+      const ocr = await runTesseractOnImage(absolutePath)
+      return {
+        text: ocr.text,
+        format: `${ext.slice(1)}-ocr`,
+        notes: [`Extracted image text via local tesseract OCR (${ocr.lang}).`],
+      }
     }
     case '.csv':
       return { text: parseDelimitedToMarkdown(buffer.toString('utf8'), ','), format: 'csv', notes: ['Parsed CSV into Markdown table.'] }

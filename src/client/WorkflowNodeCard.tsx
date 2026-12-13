@@ -37,6 +37,7 @@ export interface CanvasNodeData extends Record<string, unknown> {
   readonly availableWorkflows: readonly WorkflowListEntry[]
   readonly onParamChange: (nodeId: string, key: string, value: unknown) => void
   readonly onOpenPathPicker: (nodeId: string, key: string, mode: 'file' | 'folder' | 'save-file', currentValue: string) => void
+  readonly onRename: (nodeId: string, nextLabel: string) => void
   readonly onDelete: (nodeId: string) => void
   readonly onInspect: (nodeId: string) => void
 }
@@ -347,10 +348,20 @@ export const WorkflowNodeCard = memo(function WorkflowNodeCard({ id, data, selec
     availableWorkflows,
     onParamChange,
     onOpenPathPicker,
+    onRename,
     onDelete,
     onInspect,
   } = data
   const [advancedOpen, setAdvancedOpen] = useState(false)
+  const [editingTitle, setEditingTitle] = useState(false)
+  const [draftTitle, setDraftTitle] = useState(label)
+
+  const commitTitle = (): void => {
+    setEditingTitle(false)
+    if (draftTitle.trim() !== label.trim()) {
+      onRename(id, draftTitle)
+    }
+  }
 
   const primaryWidgets = definition.widgets.filter(widget => widget.advanced !== true)
   const advancedWidgets = definition.widgets.filter(widget => widget.advanced === true)
@@ -417,7 +428,38 @@ export const WorkflowNodeCard = memo(function WorkflowNodeCard({ id, data, selec
             </button>
           </div>
         </div>
-        <div className={css.nodeTitle}>{label}</div>
+        {editingTitle ? (
+          <input
+            type="text"
+            className={`${css.nodeTitleInput} nodrag nopan`}
+            value={draftTitle}
+            autoFocus
+            onPointerDown={(event) => { event.stopPropagation() }}
+            onMouseDown={(event) => { event.stopPropagation() }}
+            onChange={(event: ChangeEvent<HTMLInputElement>) => { setDraftTitle(event.target.value) }}
+            onBlur={commitTitle}
+            onKeyDown={(event) => {
+              event.stopPropagation()
+              if (event.key === 'Enter') commitTitle()
+              if (event.key === 'Escape') {
+                setDraftTitle(label)
+                setEditingTitle(false)
+              }
+            }}
+          />
+        ) : (
+          <div
+            className={css.nodeTitle}
+            title={translateUi(lang, 'renameHint')}
+            onDoubleClick={(event) => {
+              event.stopPropagation()
+              setDraftTitle(label)
+              setEditingTitle(true)
+            }}
+          >
+            {label}
+          </div>
+        )}
         <div className={css.nodeTypeId}>{definition.type}</div>
       </div>
 

@@ -456,9 +456,13 @@ export class WorkflowEngine {
               `Recursion guard blocked nested workflow "${subSlug}": max nesting depth (${String(MAX_SUBWORKFLOW_DEPTH)}) exceeded.`,
             )
           }
-          if (subWorkflow.nodes.some(subNode => subNode.type === 'eval.workflow_benchmark' || subNode.type === 'eval.pareto_compare')) {
+          if (subWorkflow.nodes.some(subNode => (
+            subNode.type === 'eval.workflow_benchmark'
+            || subNode.type === 'eval.pareto_compare'
+            || subNode.type === 'flow.for_each_file'
+          ))) {
             throw new Error(
-              `Recursion guard blocked target workflow "${subSlug}" because it contains a benchmark/comparator node.`,
+              `Recursion guard blocked target workflow "${subSlug}" because it contains a benchmark/comparator/batch loop node.`,
             )
           }
           const prepared = injectInputIntoWorkflow(subWorkflow, subOptions)

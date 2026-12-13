@@ -1528,3 +1528,102 @@
   color: var(--dsw-alias-label-primary);
   word-break: break-all;
 }
+
+/* Inline Node Title Rename Input */
+.nodeTitleInput {
+  width: 100%;
+  box-sizing: border-box;
+  margin-top: 2px;
+  padding: 2px 6px;
+  border-radius: 5px;
+  border: 1px solid var(--dsw-alias-state-business-primary);
+  background-color: var(--dsw-alias-bg-base);
+  color: var(--dsw-alias-label-primary);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 18px;
+  font-family: inherit;
+}
+
+/* Run-to-Run Diff Inspector */
+.diffBetter {
+  color: var(--dsw-alias-state-success-primary);
+}
+
+.diffWorse {
+  color: var(--dsw-alias-state-error-primary);
+}
+
+.diffNodeList {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.diffNodeRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 8px;
+  border-radius: 6px;
+  background-color: var(--dsw-alias-bg-layer-2);
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  font-size: 11px;
+}
+
+.diffNodeRowChanged {
+  border-color: var(--dsw-alias-state-warn-primary);
+  background-color: var(--dsw-alias-state-warn-tertiary);
+}
+
+.diffNodeName {
+  font-weight: 600;
+  color: var(--dsw-alias-label-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.diffNodeMeta {
+  flex-shrink: 0;
+  color: var(--dsw-alias-label-secondary);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 10px;
+}
+
+.diffPre {
+  margin: 0;
+  padding: 6px 0;
+  border-radius: 8px;
+  background-color: var(--dsw-alias-markdown-code-block);
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  font-size: 11px;
+  line-height: 16px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  max-height: 300px;
+  overflow: auto;
+}
+
+.diffLineSame {
+  padding: 0 8px;
+  color: var(--dsw-alias-label-secondary);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.diffLineAdd {
+  padding: 0 8px;
+  background-color: var(--dsw-alias-state-success-tertiary);
+  color: var(--dsw-alias-state-success-primary);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.diffLineDel {
+  padding: 0 8px;
+  background-color: var(--dsw-alias-interactive-bg-hover-danger);
+  color: var(--dsw-alias-state-error-primary);
+  white-space: pre-wrap;
+  word-break: break-word;
+}

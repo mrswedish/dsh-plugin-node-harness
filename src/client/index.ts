@@ -95,6 +95,9 @@ export function apply(ctx: ClientContext): void {
     saveWorkflowAs: (newName) => { void controller.saveWorkflowAs(newName) },
     importWorkflowJson: (rawJson) => { controller.importWorkflowJson(rawJson) },
     updateNodeParam: (nodeId, key, value) => { controller.updateNodeParam(nodeId, key, value) },
+    renameNode: (nodeId, nextLabel) => { controller.renameNode(nodeId, nextLabel) },
+    undo: () => { controller.undo() },
+    redo: () => { controller.redo() },
     setGraphNodesAndEdges: (nodes, edges) => { controller.setGraphNodesAndEdges(nodes, edges) },
     updateManifest: (manifest) => { controller.updateManifest(manifest) },
     addNode: (type, position) => { controller.addNode(type, position) },
@@ -103,6 +106,8 @@ export function apply(ctx: ClientContext): void {
     startRun: () => { void controller.startRun() },
     cancelRun: () => { void controller.cancelRun() },
     loadRun: (workflowSlug, runId) => { void controller.loadRun(workflowSlug, runId) },
+    loadCompareRun: (workflowSlug, runId) => { void controller.loadCompareRun(workflowSlug, runId) },
+    clearCompareRun: () => { controller.clearCompareRun() },
     browseWorkspace: dir => controller.browseWorkspace(dir),
   })
 
