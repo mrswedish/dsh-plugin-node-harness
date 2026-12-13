@@ -1,0 +1,14 @@
+/* Theme-harmonized overrides for @xyflow/react using DSH semantic tokens. */
+
+.react-flow {
+  --xy-background-color-default: var(--dsw-alias-bg-base);
+  --xy-minimap-background-color-default: var(--dsw-alias-bg-layer-1);
+  --xy-minimap-mask-background-color-default: var(--dsw-alias-bg-mask-2);
+  --xy-controls-button-background-color-default: var(--dsw-alias-bg-layer-1);
+  --xy-controls-button-color-default: var(--dsw-alias-label-primary);
+  --xy-controls-button-border-color-default: var(--dsw-alias-border-l2);
+}
+
+.react-flow__attribution {
+  display: none;
+}

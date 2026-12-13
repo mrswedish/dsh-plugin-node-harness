@@ -1,0 +1,23 @@
+[
+  {
+    "id": "ex_innovation_workshop",
+    "title": "Innovations- & strategimöte (Svenska)",
+    "tags": ["innovation", "strategi", "verksamhet", "plattform", "coachning"],
+    "input": "Vi diskuterade hur innovationsplattformen ska stötta verksamheterna utan att äga allt själva. Beslut: flytta coachning ut i verksamheten och använda innovationsfonden som stimulans. Åtgärd: Martina utreder testmiljöer. Fråga: hur hanterar vi förvaltning efter pilot?",
+    "output": "## Syfte & Kontext\n- Genomgång av innovationsplattformens roll som möjliggörare ute i verksamheterna snarare än centralt ägande.\n\n## Fattade beslut\n- Coachning och lärande ska flyttas närmare verksamheterna.\n- Innovationsfonden används som riktat stimulansmedel.\n\n## Åtgärdspunkter med ansvarig\n- Martina: Utreda testmiljöer för verksamheter och startups (tidsplan: framgår ej av underlaget).\n\n## Öppna frågor\n- Hur ska långsiktig förvaltning och drift organiseras efter avslutad pilot?"
+  },
+  {
+    "id": "ex_tech_planning",
+    "title": "Tekniskt planeringsmöte & AI-pilot (Svenska)",
+    "tags": ["ai", "pilot", "säkerhet", "gdpr", "modell", "grounding", "gate"],
+    "input": "Genomgång av AI-pilot för dokumentgranskning. Handläggare vill se källspårbarhet. Sara betonade att personuppgifter inte får lämna intern miljö. Beslut: inför deterministisk Grounding Gate innan utökad pilot. Erik levererar prototyp 18 dec.",
+    "output": "## Syfte & Kontext\n- Planering av AI-stöd för dokumentgranskning med fokus på spårbarhet och informationssäkerhet.\n\n## Fattade beslut\n- Införa deterministisk Grounding Gate innan pilotgruppen utökas.\n\n## Åtgärdspunkter med ansvarig\n- Erik: Leverera prototyp med spårbarhetsloggning senast 18 december.\n\n## Öppna frågor\n- Vilken lokal modell ska väljas som produktionsstandard?"
+  },
+  {
+    "id": "ex_incident_retro",
+    "title": "Driftavstämning & incidentuppföljning (Svenska)",
+    "tags": ["drift", "incident", "prestanda", "övervakning", "sla"],
+    "input": "Uppföljning av förra veckans API-störning på 14 minuter. Beslut: lägga till automatisk hälsokontroll var 30:e sekund. Åtgärd: Johan konfigurerar larm till fredag. Öppen fråga: ska vi införa fallback-kö?",
+    "output": "## Syfte & Kontext\n- Uppföljning av 14 minuters API-störning och åtgärder för högre driftsäkerhet.\n\n## Fattade beslut\n- Införa automatisk hälsokontroll var 30:e sekund.\n\n## Åtgärdspunkter med ansvarig\n- Johan: Konfigurera larm senast fredag.\n\n## Öppna frågor\n- Ska en fallback-kö införas vid framtida störningar?"
+  }
+]

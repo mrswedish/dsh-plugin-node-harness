@@ -1,0 +1,471 @@
+/**
+ * Transparency / Trace Inspector side panel.
+ * Exposes every raw input, exact composed prompt, verbatim model response,
+ * parsed output, deterministic gate errors, disk trace path, and editable
+ * workflow manifest metadata. Nothing is a black box.
+ */
+
+import { useState, type ChangeEvent, type ReactNode } from 'react'
+import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
+import type {
+  LiveRunState,
+  NodeLiveStream,
+  NodeTraceRecord,
+  WorkflowDocument,
+  WorkflowManifest,
+  WorkflowNodeInstance,
+} from '../types.ts'
+import { RichPreviewBox } from './RichPreviewBox.tsx'
+import css from './NodeHarnessPage.module.css'
+
+export interface TraceInspectorProps {
+  readonly t: TranslateNS<'nodeHarness'>
+  readonly workflow: WorkflowDocument
+  readonly selectedNode: WorkflowNodeInstance | null
+  readonly liveRun: LiveRunState | null
+  readonly onUpdateManifest: (manifest: WorkflowManifest) => void
+  readonly onClose: () => void
+}
+
+type InspectorTab = 'trace' | 'output' | 'manifest'
+
+function stringifyPretty(value: unknown): string {
+  if (typeof value === 'string') return value
+  try {
+    return JSON.stringify(value, null, 2)
+  } catch {
+    return String(value)
+  }
+}
+
+function renderTraceBody(trace: NodeTraceRecord, runDir: string, t: TranslateNS<'nodeHarness'>): ReactNode {
+  return (
+    <div className={css.inspectorBody}>
+      <div className={css.traceMetricsGrid}>
+        <div className={css.metricBox}>
+          <span className={css.metricLabel}>{t('sectionLatency')}</span>
+          <span className={css.metricValue}>{`${String(trace.durationMs)} ms`}</span>
+        </div>
+        <div className={css.metricBox}>
+          <span className={css.metricLabel}>Status</span>
+          <span className={css.metricValue}>{trace.status.toUpperCase()}</span>
+        </div>
+        {trace.modelUsed !== undefined && (
+          <div className={css.metricBox}>
+            <span className={css.metricLabel}>{t('sectionModelUsed')}</span>
+            <span className={css.metricValue}>{`${trace.modelUsed.provider}/${trace.modelUsed.model}`}</span>
+          </div>
+        )}
+        {trace.tokenUsage !== undefined && (
+          <div className={css.metricBox}>
+            <span className={css.metricLabel}>{t('sectionTokens')}</span>
+            <span className={css.metricValue}>
+              {`${String(trace.tokenUsage.inputTokens)} in / ${String(trace.tokenUsage.outputTokens)} out (${String(trace.tokenUsage.totalTokens)})`}
+            </span>
+          </div>
+        )}
+      </div>
+
+      {trace.metrics !== undefined && Object.keys(trace.metrics).length > 0 && (
+        <div className={css.traceSection}>
+          <div className={css.traceSectionTitle}>Meta-Harness metrics</div>
+          <div className={css.traceMetricsGrid}>
+            {Object.entries(trace.metrics).map(([key, val]) => (
+              <div key={key} className={css.metricBox}>
+                <span className={css.metricLabel}>{key}</span>
+                <span className={css.metricValue}>{String(val)}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {trace.activeOutputPorts.length > 0 && (
+        <div className={css.traceSection}>
+          <div className={css.traceSectionTitle}>{t('sectionActivePorts')}</div>
+          <div className={css.portChipsRow}>
+            {trace.activeOutputPorts.map(port => (
+              <span key={port} className={css.activePortBadge}>{port}</span>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {trace.validationErrors.length > 0 && (
+        <div className={css.traceSection}>
+          <div className={`${css.traceSectionTitle} ${css.traceErrorTitle}`}>{t('sectionValidationErrors')}</div>
+          <ul className={css.errorList}>
+            {trace.validationErrors.map((err, idx) => (
+              <li key={idx}>{err}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {trace.preview !== undefined && (
+        <div className={css.traceSection}>
+          <div className={css.traceSectionTitle}>Formatted preview</div>
+          <RichPreviewBox preview={trace.preview} />
+        </div>
+      )}
+
+      {trace.savedFilePath !== undefined && (
+        <div className={css.traceSection}>
+          <div className={css.traceSectionTitle}>{t('sectionSavedFile')}</div>
+          <code className={css.pathBlock}>{trace.savedFilePath}</code>
+        </div>
+      )}
+
+      {trace.composedPrompt !== undefined && (
+        <div className={css.traceSection}>
+          <div className={css.traceSectionTitle}>{t('sectionComposedPrompt')}</div>
+          {trace.composedPrompt.system !== undefined && trace.composedPrompt.system.length > 0 && (
+            <>
+              <div className={css.traceSubLabel}>{t('sectionSystemPrompt')}</div>
+              <pre className={css.tracePre}>{trace.composedPrompt.system}</pre>
+            </>
+          )}
+          <div className={css.traceSubLabel}>{t('sectionUserPrompt')}</div>
+          <pre className={css.tracePre}>{trace.composedPrompt.user}</pre>
+        </div>
+      )}
+
+      {trace.reasoning !== undefined && trace.reasoning.length > 0 && (
+        <div className={css.traceSection}>
+          <div className={css.traceSectionTitle}>{t('sectionReasoning')}</div>
+          <pre className={css.tracePre}>{trace.reasoning}</pre>
+        </div>
+      )}
+
+      {trace.rawModelResponse !== undefined && (
+        <div className={css.traceSection}>
+          <div className={css.traceSectionTitle}>{t('sectionRawResponse')}</div>
+          <pre className={css.tracePre}>{trace.rawModelResponse}</pre>
+        </div>
+      )}
+
+      <div className={css.traceSection}>
+        <div className={css.traceSectionTitle}>{t('sectionParsedOutput')}</div>
+        <pre className={css.tracePre}>{stringifyPretty(trace.parsedOutput)}</pre>
+      </div>
+
+      <div className={css.traceSection}>
+        <div className={css.traceSectionTitle}>{t('sectionInputs')}</div>
+        <pre className={css.tracePre}>{stringifyPretty(trace.inputs)}</pre>
+      </div>
+
+      {trace.notes !== undefined && trace.notes.length > 0 && (
+        <div className={css.traceSection}>
+          <div className={css.traceSectionTitle}>{t('sectionNotes')}</div>
+          <ul className={css.notesList}>
+            {trace.notes.map((note, idx) => (
+              <li key={idx}>{note}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {runDir.length > 0 && (
+        <div className={css.traceSection}>
+          <div className={css.traceSectionTitle}>{t('sectionTracePath')}</div>
+          <code className={css.pathBlock}>{runDir}</code>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function renderLiveStreamBody(stream: NodeLiveStream, t: TranslateNS<'nodeHarness'>): ReactNode {
+  const phaseText = stream.phase === 'thinking'
+    ? '● LIVE · Thinking / Reasoning…'
+    : stream.phase === 'generating'
+      ? '● LIVE · Generating response…'
+      : '● LIVE · Preparing model call…'
+  return (
+    <div className={css.inspectorBody}>
+      <div className={css.liveBanner}>{phaseText}</div>
+      {stream.warning !== undefined && stream.warning.length > 0 && (
+        <div className={css.liveWarningBox} role="alert">{`⚠ ${stream.warning}`}</div>
+      )}
+      <div className={css.traceMetricsGrid}>
+        <div className={css.metricBox}>
+          <span className={css.metricLabel}>{t('sectionLatency')}</span>
+          <span className={css.metricValue}>{`${(stream.elapsedMs / 1000).toFixed(1)} s`}</span>
+        </div>
+        {stream.model !== undefined && (
+          <div className={css.metricBox}>
+            <span className={css.metricLabel}>{t('sectionModelUsed')}</span>
+            <span className={css.metricValue}>{`${stream.model.provider}/${stream.model.model}`}</span>
+          </div>
+        )}
+        <div className={css.metricBox}>
+          <span className={css.metricLabel}>Thinking chars</span>
+          <span className={css.metricValue}>{String(stream.reasoningChars)}</span>
+        </div>
+        <div className={css.metricBox}>
+          <span className={css.metricLabel}>Response chars</span>
+          <span className={css.metricValue}>{String(stream.responseChars)}</span>
+        </div>
+      </div>
+
+      {stream.responseText.length > 0 && (
+        <div className={css.traceSection}>
+          <div className={css.traceSectionTitle}>{`${t('sectionRawResponse')} (live)`}</div>
+          <pre className={css.tracePre}>{stream.responseText}</pre>
+        </div>
+      )}
+
+      {stream.reasoningText.length > 0 && (
+        <div className={css.traceSection}>
+          <div className={css.traceSectionTitle}>{`${t('sectionReasoning')} (live)`}</div>
+          <pre className={css.tracePre}>{stream.reasoningText}</pre>
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** Right-side Transparency Inspector with Node Trace, Final Output, and Manifest tabs. */
+export function TraceInspector({
+  t,
+  workflow,
+  selectedNode,
+  liveRun,
+  onUpdateManifest,
+  onClose,
+}: TraceInspectorProps): ReactNode {
+  const [tab, setTab] = useState<InspectorTab>('trace')
+  const selectedTrace = selectedNode !== null ? liveRun?.tracesByNodeId[selectedNode.id] : undefined
+  const selectedStatus = selectedNode !== null ? liveRun?.nodeStatuses[selectedNode.id] : undefined
+  const selectedLiveStream = selectedNode !== null ? liveRun?.liveStreamsByNodeId?.[selectedNode.id] : undefined
+  const manifest = workflow.manifest
+
+  const updateManifestField = (patch: Partial<WorkflowManifest>): void => {
+    onUpdateManifest({
+      ...manifest,
+      ...patch,
+    })
+  }
+
+  const updateTargetModel = (patch: Partial<WorkflowManifest['targetModel']>): void => {
+    onUpdateManifest({
+      ...manifest,
+      targetModel: {
+        ...manifest.targetModel,
+        ...patch,
+      },
+    })
+  }
+
+  return (
+    <aside className={css.inspectorPanel} aria-label={t('inspectorTitle')}>
+      <div className={css.inspectorHeader}>
+        <div className={css.inspectorHeaderTitle}>
+          <span>{t('inspectorTitle')}</span>
+          {selectedNode !== null && tab === 'trace' && (
+            <span className={css.inspectorNodeBadge}>{selectedNode.label ?? selectedNode.id}</span>
+          )}
+        </div>
+        <button type="button" className={css.iconCloseButton} onClick={onClose} aria-label="Close inspector">
+          ×
+        </button>
+      </div>
+
+      <div className={css.inspectorTabs} role="tablist">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'trace'}
+          className={`${css.inspectorTab} ${tab === 'trace' ? css.inspectorTabActive : ''}`}
+          onClick={() => { setTab('trace') }}
+        >
+          {t('inspectorTabTrace')}
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'output'}
+          className={`${css.inspectorTab} ${tab === 'output' ? css.inspectorTabActive : ''}`}
+          onClick={() => { setTab('output') }}
+        >
+          {t('inspectorTabOutput')}
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'manifest'}
+          className={`${css.inspectorTab} ${tab === 'manifest' ? css.inspectorTabActive : ''}`}
+          onClick={() => { setTab('manifest') }}
+        >
+          {t('inspectorTabManifest')}
+        </button>
+      </div>
+
+      {tab === 'trace' && (
+        selectedNode === null
+          ? <div className={css.inspectorEmpty}>{t('selectNodeHint')}</div>
+          : selectedStatus === 'running' && selectedLiveStream !== undefined
+            ? renderLiveStreamBody(selectedLiveStream, t)
+            : selectedTrace === undefined
+              ? (
+                <div className={css.inspectorEmpty}>
+                  <p>{t('noTraceForNode')}</p>
+                  <div className={css.traceSection}>
+                    <div className={css.traceSectionTitle}>Node configuration</div>
+                    <pre className={css.tracePre}>{stringifyPretty(selectedNode.params)}</pre>
+                  </div>
+                </div>
+              )
+              : renderTraceBody(selectedTrace, liveRun?.runDir ?? '', t)
+      )}
+
+      {tab === 'output' && (
+        <div className={css.inspectorBody}>
+          {liveRun?.summary === undefined ? (
+            <div className={css.inspectorEmpty}>{t('noFinalOutputYet')}</div>
+          ) : (
+            <>
+              <div className={css.traceMetricsGrid}>
+                <div className={css.metricBox}>
+                  <span className={css.metricLabel}>Run status</span>
+                  <span className={css.metricValue}>{liveRun.summary.status.toUpperCase()}</span>
+                </div>
+                <div className={css.metricBox}>
+                  <span className={css.metricLabel}>{t('sectionLatency')}</span>
+                  <span className={css.metricValue}>{`${String(liveRun.summary.totalDurationMs)} ms`}</span>
+                </div>
+                <div className={css.metricBox}>
+                  <span className={css.metricLabel}>{t('sectionTokens')}</span>
+                  <span className={css.metricValue}>{String(liveRun.summary.tokenUsage.totalTokens)}</span>
+                </div>
+                <div className={css.metricBox}>
+                  <span className={css.metricLabel}>{t('sectionModelUsed')}</span>
+                  <span className={css.metricValue}>{`${liveRun.summary.activeModel.provider}/${liveRun.summary.activeModel.model}`}</span>
+                </div>
+              </div>
+
+              {liveRun.summary.metrics !== undefined && Object.keys(liveRun.summary.metrics).length > 0 && (
+                <div className={css.traceSection}>
+                  <div className={css.traceSectionTitle}>Meta-Harness eval metrics</div>
+                  <div className={css.traceMetricsGrid}>
+                    {Object.entries(liveRun.summary.metrics).map(([key, val]) => (
+                      <div key={key} className={css.metricBox}>
+                        <span className={css.metricLabel}>{key}</span>
+                        <span className={css.metricValue}>{String(val)}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {liveRun.summary.savedFiles.length > 0 && (
+                <div className={css.traceSection}>
+                  <div className={css.traceSectionTitle}>{t('sectionSavedFile')}</div>
+                  {liveRun.summary.savedFiles.map(file => (
+                    <code key={file} className={css.pathBlock}>{file}</code>
+                  ))}
+                </div>
+              )}
+
+              {liveRun.summary.error !== undefined && (
+                <div className={css.traceSection}>
+                  <div className={`${css.traceSectionTitle} ${css.traceErrorTitle}`}>Run error</div>
+                  <pre className={css.tracePre}>{liveRun.summary.error}</pre>
+                </div>
+              )}
+
+              <div className={css.traceSection}>
+                <div className={css.traceSectionTitle}>{t('inspectorTabOutput')}</div>
+                <pre className={css.outputRenderedBox}>
+                  {liveRun.summary.finalOutput !== undefined
+                    ? stringifyPretty(liveRun.summary.finalOutput)
+                    : 'No output node was activated during this run.'}
+                </pre>
+              </div>
+
+              <div className={css.traceSection}>
+                <div className={css.traceSectionTitle}>{t('sectionTracePath')}</div>
+                <code className={css.pathBlock}>{liveRun.summary.runDir}</code>
+              </div>
+            </>
+          )}
+        </div>
+      )}
+
+      {tab === 'manifest' && (
+        <div className={css.inspectorBody}>
+          <div className={css.manifestForm}>
+            <label className={css.manifestField}>
+              <span className={css.widgetLabel}>{t('manifestName')}</span>
+              <input
+                type="text"
+                className={css.widgetInput}
+                value={manifest.name}
+                onChange={(e: ChangeEvent<HTMLInputElement>) => { updateManifestField({ name: e.target.value }) }}
+              />
+            </label>
+            <div className={css.manifestRow}>
+              <label className={css.manifestField}>
+                <span className={css.widgetLabel}>{t('manifestVersion')}</span>
+                <input
+                  type="text"
+                  className={css.widgetInput}
+                  value={manifest.version}
+                  onChange={(e: ChangeEvent<HTMLInputElement>) => { updateManifestField({ version: e.target.value }) }}
+                />
+              </label>
+              <label className={css.manifestField}>
+                <span className={css.widgetLabel}>{t('manifestAuthor')}</span>
+                <input
+                  type="text"
+                  className={css.widgetInput}
+                  value={manifest.author}
+                  onChange={(e: ChangeEvent<HTMLInputElement>) => { updateManifestField({ author: e.target.value }) }}
+                />
+              </label>
+            </div>
+            <label className={css.manifestField}>
+              <span className={css.widgetLabel}>{t('manifestDescription')}</span>
+              <textarea
+                rows={3}
+                className={css.widgetTextarea}
+                value={manifest.description}
+                onChange={(e: ChangeEvent<HTMLTextAreaElement>) => { updateManifestField({ description: e.target.value }) }}
+              />
+            </label>
+            <label className={css.manifestField}>
+              <span className={css.widgetLabel}>{t('manifestTargetModel')}</span>
+              <input
+                type="text"
+                className={css.widgetInput}
+                value={manifest.targetModel.optimizedForModel}
+                onChange={(e: ChangeEvent<HTMLInputElement>) => { updateTargetModel({ optimizedForModel: e.target.value }) }}
+              />
+            </label>
+            <label className={css.manifestField}>
+              <span className={css.widgetLabel}>{t('manifestFamilies')}</span>
+              <input
+                type="text"
+                className={css.widgetInput}
+                value={manifest.targetModel.compatibleFamilies.join(', ')}
+                onChange={(e: ChangeEvent<HTMLInputElement>) => {
+                  const families = e.target.value.split(',').map(item => item.trim()).filter(Boolean)
+                  updateTargetModel({ compatibleFamilies: families })
+                }}
+              />
+            </label>
+            <label className={css.manifestField}>
+              <span className={css.widgetLabel}>{t('manifestNotes')}</span>
+              <textarea
+                rows={5}
+                className={css.widgetTextarea}
+                value={manifest.targetModel.optimizationNotes}
+                onChange={(e: ChangeEvent<HTMLTextAreaElement>) => { updateTargetModel({ optimizationNotes: e.target.value }) }}
+              />
+            </label>
+          </div>
+        </div>
+      )}
+    </aside>
+  )
+}

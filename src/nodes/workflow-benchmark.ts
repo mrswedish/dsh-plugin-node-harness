@@ -1,0 +1,890 @@
+/**
+ * Meta-Harness Prio 2 Node — `Eval: Workflow Multi-Trial Benchmark`.
+ * Evaluates a complete saved `.dsh-workflows/*.json` node graph end-to-end
+ * across a `.json`/`.jsonl` ground-truth dataset in N trials per document
+ * (default 3) for noise reduction.
+ *
+ * - Runs the REAL DAG (including routers, TF-IDF retrieval, deterministic gates,
+ *   and self-repair) via `context.runSubWorkflow()` with strict recursion guard.
+ * - Matches landed outputs field-by-field against `expected` using 0 LLM tokens.
+ * - Computes `allPassRate`, `pooledCriterionPassRate`, per-field accuracy,
+ *   trial stability, and Pareto metrics (score vs tokens/latency).
+ * - Emits `report` (Markdown for `output.rich_viewer`), `frontierMetrics` (JSON),
+ *   and `failedTraces` (trace folder pointers ready for `meta.trace_analyzer`).
+ */
+
+import { slugify } from '../engine.ts'
+import { workflowDocumentSchema } from '../protocol.ts'
+import type {
+  LiveRunState,
+  MetricRecord,
+  NodeDefinition,
+  NodeTraceRecord,
+  WorkflowDocument,
+} from '../types.ts'
+
+interface BenchmarkCase {
+  readonly id: string
+  readonly input: string
+  readonly filePath?: string
+  readonly metadata?: Readonly<Record<string, unknown>>
+  readonly expected: Readonly<Record<string, unknown>>
+}
+
+interface FieldComparison {
+  readonly field: string
+  readonly expected: unknown
+  readonly actual: unknown
+  readonly passed: boolean
+}
+
+interface TrialOutcome {
+  readonly caseId: string
+  readonly trial: number
+  readonly runId: string
+  readonly workflowSlug: string
+  readonly runDir: string
+  readonly allPassed: boolean
+  readonly matchedCriteria: number
+  readonly totalCriteria: number
+  readonly durationMs: number
+  readonly totalTokens: number
+  readonly inputTokens: number
+  readonly outputTokens: number
+  readonly outputNodeId: string | null
+  readonly actualObject: Readonly<Record<string, unknown>> | null
+  readonly fieldResults: readonly FieldComparison[]
+  readonly failedFields: readonly string[]
+  readonly error?: string
+}
+
+/** Pointer to a failed benchmark trial's raw filesystem trace folder. */
+export interface FailedTracePointer {
+  readonly caseId: string
+  readonly trial: number
+  readonly workflowSlug: string
+  readonly runId: string
+  readonly runDir: string
+  readonly failedFields: readonly string[]
+  readonly error?: string
+  readonly actualOutput: unknown
+}
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function readStr(params: Readonly<Record<string, unknown>>, key: string, fallback: string): string {
+  const value = params[key]
+  return typeof value === 'string' ? value : fallback
+}
+
+function readNum(params: Readonly<Record<string, unknown>>, key: string, fallback: number): number {
+  const value = params[key]
+  if (typeof value === 'number' && Number.isFinite(value)) return value
+  if (typeof value === 'string' && value.trim().length > 0) {
+    const parsed = Number(value)
+    if (Number.isFinite(parsed)) return parsed
+  }
+  return fallback
+}
+
+function readBool(params: Readonly<Record<string, unknown>>, key: string, fallback: boolean): boolean {
+  const value = params[key]
+  return typeof value === 'boolean' ? value : fallback
+}
+
+function tryParseJsonObject(value: unknown): Record<string, unknown> | undefined {
+  if (isPlainRecord(value)) return value
+  if (typeof value !== 'string') return undefined
+  const trimmed = value.trim()
+  if (trimmed.length === 0) return undefined
+
+  // Strip optional markdown code fence around JSON.
+  const fenced = /```(?:json)?\s*([\s\S]*?)```/iu.exec(trimmed)
+  const candidate = fenced?.[1]?.trim() ?? trimmed
+  const firstBrace = candidate.indexOf('{')
+  const lastBrace = candidate.lastIndexOf('}')
+  if (firstBrace < 0 || lastBrace <= firstBrace) return undefined
+  try {
+    const parsed: unknown = JSON.parse(candidate.slice(firstBrace, lastBrace + 1))
+    return isPlainRecord(parsed) ? parsed : undefined
+  } catch {
+    return undefined
+  }
+}
+
+function parseBenchmarkDataset(raw: unknown): BenchmarkCase[] {
+  let items: unknown[] = []
+  if (Array.isArray(raw)) {
+    items = raw
+  } else if (typeof raw === 'string') {
+    const trimmed = raw.trim()
+    if (trimmed.length === 0) return []
+    if (trimmed.startsWith('[')) {
+      const parsed: unknown = JSON.parse(trimmed)
+      items = Array.isArray(parsed) ? parsed : []
+    } else {
+      items = trimmed
+        .split('\n')
+        .map(line => line.trim())
+        .filter(line => line.length > 0 && !line.startsWith('//'))
+        .map(line => JSON.parse(line) as unknown)
+    }
+  } else {
+    return []
+  }
+
+  const cases: BenchmarkCase[] = []
+  for (let i = 0; i < items.length; i += 1) {
+    const entry = items[i]
+    if (!isPlainRecord(entry)) continue
+    const input = typeof entry.input === 'string' ? entry.input : ''
+    const filePath = typeof entry.filePath === 'string' && entry.filePath.trim().length > 0
+      ? entry.filePath.trim()
+      : undefined
+    if (input.trim().length === 0 && filePath === undefined) continue
+    const expected = isPlainRecord(entry.expected) ? entry.expected : undefined
+    if (expected === undefined || Object.keys(expected).length === 0) continue
+    const metadata = isPlainRecord(entry.metadata) ? entry.metadata : undefined
+    cases.push({
+      id: typeof entry.id === 'string' && entry.id.trim().length > 0 ? entry.id.trim() : `case_${String(i + 1)}`,
+      input,
+      ...(filePath !== undefined ? { filePath } : {}),
+      ...(metadata !== undefined ? { metadata } : {}),
+      expected,
+    })
+  }
+  return cases
+}
+
+function extractObjectFromTrace(trace: NodeTraceRecord): Record<string, unknown> | undefined {
+  const parsed = trace.parsedOutput
+  if (isPlainRecord(parsed)) {
+    if (isPlainRecord(parsed.schemaData)) return parsed.schemaData
+    const fromContent = tryParseJsonObject(parsed.content)
+    if (fromContent !== undefined) return fromContent
+    const fromResult = tryParseJsonObject(parsed.result)
+    if (fromResult !== undefined) return fromResult
+    // Avoid returning a ValidationReport wrapper itself unless it is the actual target schema.
+    if (!('passed' in parsed && 'checkedHeadings' in parsed && 'missingHeadings' in parsed)) {
+      return parsed
+    }
+  }
+  const direct = tryParseJsonObject(parsed)
+  if (direct !== undefined) return direct
+  if (trace.rawModelResponse !== undefined) {
+    return tryParseJsonObject(trace.rawModelResponse)
+  }
+  return undefined
+}
+
+/** Auto-detect the target workflow's landed output node and extract its structured JSON object. */
+function extractTargetWorkflowOutput(
+  run: LiveRunState,
+  requestedOutputNodeId: string,
+): { readonly nodeId: string | null; readonly object: Record<string, unknown> | null; readonly raw: unknown } {
+  const traces = Object.values(run.tracesByNodeId).sort((a, b) => a.step - b.step)
+
+  if (requestedOutputNodeId.length > 0) {
+    const specific = run.tracesByNodeId[requestedOutputNodeId]
+    if (specific === undefined) {
+      return { nodeId: requestedOutputNodeId, object: null, raw: null }
+    }
+    return {
+      nodeId: specific.nodeId,
+      object: extractObjectFromTrace(specific) ?? null,
+      raw: specific.parsedOutput,
+    }
+  }
+
+  const executed = traces.filter(t => t.status !== 'skipped')
+
+  // Priority 1: Primary `output.*` node that executed and produced structured JSON.
+  for (let i = executed.length - 1; i >= 0; i -= 1) {
+    const trace = executed[i]
+    if (trace === undefined) continue
+    if (trace.nodeType.startsWith('output.')) {
+      const obj = extractObjectFromTrace(trace)
+      if (obj !== undefined) return { nodeId: trace.nodeId, object: obj, raw: trace.parsedOutput }
+    }
+  }
+
+  // Priority 2: Last executed `gate.schema_landing` node with `schemaData`.
+  for (let i = executed.length - 1; i >= 0; i -= 1) {
+    const trace = executed[i]
+    if (trace === undefined) continue
+    if (trace.nodeType === 'gate.schema_landing') {
+      const obj = extractObjectFromTrace(trace)
+      if (obj !== undefined) return { nodeId: trace.nodeId, object: obj, raw: trace.parsedOutput }
+    }
+  }
+
+  // Priority 3: `summary.finalOutput` if parseable as JSON object.
+  if (run.summary?.finalOutput !== undefined) {
+    const obj = tryParseJsonObject(run.summary.finalOutput)
+    if (obj !== undefined) return { nodeId: 'finalOutput', object: obj, raw: run.summary.finalOutput }
+  }
+
+  // Priority 4: Any executed output.* node even if non-JSON (for diagnostics), or last executed node.
+  for (let i = executed.length - 1; i >= 0; i -= 1) {
+    const trace = executed[i]
+    if (trace === undefined) continue
+    const obj = extractObjectFromTrace(trace)
+    if (obj !== undefined) return { nodeId: trace.nodeId, object: obj, raw: trace.parsedOutput }
+  }
+
+  const last = executed[executed.length - 1]
+  return {
+    nodeId: last?.nodeId ?? null,
+    object: null,
+    raw: last?.parsedOutput ?? run.summary?.finalOutput ?? null,
+  }
+}
+
+function normalizeString(val: string): string {
+  return val.trim().replace(/\s+/gu, ' ').toLowerCase()
+}
+
+function lookupField(obj: Readonly<Record<string, unknown>>, key: string): unknown {
+  if (Object.prototype.hasOwnProperty.call(obj, key)) return obj[key]
+  const target = key.toLowerCase()
+  for (const [k, v] of Object.entries(obj)) {
+    if (k.toLowerCase() === target) return v
+  }
+  return undefined
+}
+
+/** Deterministic 0-token value equality against ground-truth expectations. */
+export function valuesMatchGroundTruth(expected: unknown, actual: unknown): boolean {
+  if (expected === null) {
+    return actual === null || actual === undefined
+  }
+  if (typeof expected === 'boolean') {
+    if (typeof actual === 'boolean') return actual === expected
+    if (typeof actual === 'string') {
+      const norm = normalizeString(actual)
+      if (norm === 'true' || norm === 'ja' || norm === 'yes') return expected === true
+      if (norm === 'false' || norm === 'nej' || norm === 'no') return expected === false
+    }
+    return false
+  }
+  if (typeof expected === 'number') {
+    if (typeof actual === 'number' && Number.isFinite(actual)) {
+      return Math.abs(actual - expected) <= 1e-6
+    }
+    if (typeof actual === 'string' && actual.trim().length > 0) {
+      const num = Number(actual.trim())
+      if (Number.isFinite(num)) return Math.abs(num - expected) <= 1e-6
+    }
+    return false
+  }
+  if (typeof expected === 'string') {
+    if (typeof actual === 'string') {
+      return normalizeString(actual) === normalizeString(expected)
+    }
+    if (typeof actual === 'number' || typeof actual === 'boolean') {
+      return normalizeString(String(actual)) === normalizeString(expected)
+    }
+    return false
+  }
+  if (Array.isArray(expected)) {
+    if (!Array.isArray(actual) || actual.length !== expected.length) return false
+    const unmatched = [...actual]
+    for (const expItem of expected) {
+      const idx = unmatched.findIndex(actItem => valuesMatchGroundTruth(expItem, actItem))
+      if (idx < 0) return false
+      unmatched.splice(idx, 1)
+    }
+    return true
+  }
+  if (isPlainRecord(expected)) {
+    if (!isPlainRecord(actual)) return false
+    for (const [k, expVal] of Object.entries(expected)) {
+      if (!valuesMatchGroundTruth(expVal, lookupField(actual, k))) return false
+    }
+    return true
+  }
+  return Object.is(expected, actual)
+}
+
+function percentile(values: readonly number[], p: number): number {
+  if (values.length === 0) return 0
+  const sorted = [...values].sort((a, b) => a - b)
+  const idx = Math.min(sorted.length - 1, Math.max(0, Math.ceil((p / 100) * sorted.length) - 1))
+  return sorted[idx] ?? 0
+}
+
+function formatPct(rate: number): string {
+  return `${(rate * 100).toFixed(1)}%`
+}
+
+/** End-to-end multi-trial workflow benchmark node for Meta-Harness optimization. */
+export const workflowBenchmarkNode: NodeDefinition = {
+  type: 'eval.workflow_benchmark',
+  category: 'Eval & Meta-Harness',
+  title: 'Eval: Workflow Multi-Trial Benchmark',
+  description: 'Runs an entire saved .dsh-workflows/*.json graph end-to-end against a ground-truth .jsonl/.json dataset across N trials per case (0 tokens for scoring), logging raw traces and Pareto metrics.',
+  inputs: [
+    {
+      id: 'workflowOverride',
+      label: 'Workflow JSON',
+      type: 'JSON',
+      description: 'Optional dynamic workflow graph JSON overriding targetWorkflowPath.',
+    },
+    {
+      id: 'datasetOverride',
+      label: 'Dataset Override',
+      type: 'ANY',
+      description: 'Optional JSON array or JSONL string overriding datasetPath.',
+    },
+  ],
+  outputs: [
+    {
+      id: 'report',
+      label: 'Benchmark Report (MD)',
+      type: 'TEXT',
+      description: 'Markdown benchmark report ready for output.rich_viewer (case table, trial stability, field accuracy, error analysis).',
+    },
+    {
+      id: 'frontierMetrics',
+      label: 'Frontier Metrics',
+      type: 'JSON',
+      description: 'Structured aggregate metrics, field accuracies, Pareto frontier stats, and baseline delta.',
+    },
+    {
+      id: 'failedTraces',
+      label: 'Failed Traces',
+      type: 'JSON',
+      description: 'List of raw trace folder pointers for failed trials — wire directly into Meta: Trace Analyzer.',
+    },
+    {
+      id: 'metrics',
+      label: 'Metrics',
+      type: 'METRICS',
+      description: 'Scalar metrics persisted into eval_metrics.json and run_summary.json.',
+    },
+  ],
+  widgets: [
+    {
+      key: 'targetWorkflowPath',
+      label: 'Target workflow (.dsh-workflows/*.json)',
+      type: 'workflow',
+      defaultValue: '.dsh-workflows/doc-classify-contrastive-baseline.json',
+      placeholder: '.dsh-workflows/doc-classify-contrastive-baseline.json',
+    },
+    {
+      key: 'datasetPath',
+      label: 'Ground-truth dataset (.jsonl / .json)',
+      type: 'text',
+      defaultValue: '.dsh-evals/doc_classification_dev.jsonl',
+      placeholder: '.dsh-evals/doc_classification_dev.jsonl',
+    },
+    {
+      key: 'trialsPerCase',
+      label: 'Trials per case (1–10)',
+      type: 'number',
+      defaultValue: 3,
+      min: 1,
+      max: 10,
+      step: 1,
+    },
+    {
+      key: 'outputNodeId',
+      label: 'Target output node ID (blank = auto)',
+      type: 'text',
+      defaultValue: '',
+      placeholder: 'Auto: primary output.* or last gate.schema_landing',
+    },
+    {
+      key: 'minPromotionDelta',
+      label: 'Min promotion delta (percentage points)',
+      type: 'number',
+      defaultValue: 1.0,
+      min: 0,
+      max: 100,
+      step: 0.5,
+    },
+    {
+      key: 'inlineDatasetJsonl',
+      label: 'Inline JSONL / JSON dataset (optional fallback)',
+      type: 'textarea',
+      defaultValue: '',
+      rows: 5,
+      placeholder: '{"id":"doc_001","input":"...","expected":{"documentType":"Avtal","securityClass":"GUL"}}',
+      advanced: true,
+    },
+    {
+      key: 'baselineMetricsPath',
+      label: 'Baseline metrics JSON path (optional)',
+      type: 'text',
+      defaultValue: '',
+      placeholder: '.dsh-evals/baseline-metrics.json',
+      advanced: true,
+    },
+    {
+      key: 'saveBaselineOnPromote',
+      label: 'Update baseline JSON when promoted',
+      type: 'boolean',
+      defaultValue: false,
+      advanced: true,
+    },
+    {
+      key: 'maxCases',
+      label: 'Max dataset cases to run',
+      type: 'number',
+      defaultValue: 20,
+      min: 1,
+      max: 200,
+      step: 1,
+      advanced: true,
+    },
+  ],
+  async execute(inputs, params, context) {
+    if (context.runSubWorkflow === undefined) {
+      throw new Error('WorkflowEngine sub-workflow execution hook is unavailable in this execution context.')
+    }
+
+    const targetWorkflowPath = readStr(params, 'targetWorkflowPath', '.dsh-workflows/doc-classify-contrastive-baseline.json').trim()
+    const datasetPath = readStr(params, 'datasetPath', '.dsh-evals/doc_classification_dev.jsonl').trim()
+    const inlineDataset = readStr(params, 'inlineDatasetJsonl', '').trim()
+    const trialsPerCase = Math.max(1, Math.min(10, Math.round(readNum(params, 'trialsPerCase', 3))))
+    const outputNodeId = readStr(params, 'outputNodeId', '').trim()
+    const minPromotionDelta = Math.max(0, readNum(params, 'minPromotionDelta', 1.0))
+    const baselineMetricsPath = readStr(params, 'baselineMetricsPath', '').trim()
+    const saveBaselineOnPromote = readBool(params, 'saveBaselineOnPromote', false)
+    const maxCases = Math.max(1, Math.round(readNum(params, 'maxCases', 20)))
+
+    const notes: string[] = []
+
+    // 1. Load target workflow document (dynamic override or saved workspace file).
+    let targetWorkflow: WorkflowDocument
+    if (inputs.workflowOverride !== undefined && inputs.workflowOverride !== null) {
+      const parsedRaw: unknown = typeof inputs.workflowOverride === 'string'
+        ? JSON.parse(inputs.workflowOverride)
+        : inputs.workflowOverride
+      targetWorkflow = workflowDocumentSchema.parse(parsedRaw)
+      notes.push(`Using workflowOverride graph "${targetWorkflow.id}" (${String(targetWorkflow.nodes.length)} nodes).`)
+    } else {
+      if (targetWorkflowPath.length === 0) {
+        throw new Error('Eval: Workflow Multi-Trial Benchmark requires targetWorkflowPath or workflowOverride.')
+      }
+      if (context.loadWorkflow !== undefined) {
+        targetWorkflow = await context.loadWorkflow(targetWorkflowPath)
+      } else {
+        const loaded = await context.readWorkspaceFile(targetWorkflowPath)
+        targetWorkflow = workflowDocumentSchema.parse(JSON.parse(loaded.content))
+      }
+      notes.push(`Loaded target workflow "${targetWorkflow.id}" from "${targetWorkflowPath}".`)
+    }
+
+    // Explicit recursion guard before starting any trial.
+    const targetSlug = slugify(targetWorkflow.id || targetWorkflow.manifest.name)
+    const activeStack = context.activeWorkflowStack ?? [context.workflowSlug]
+    if (activeStack.includes(targetSlug)) {
+      throw new Error(
+        `Recursion guard: target workflow "${targetSlug}" is already in the active execution stack [${activeStack.join(' -> ')}]. Point targetWorkflowPath to a different workflow.`,
+      )
+    }
+    if (targetWorkflow.nodes.some(n => n.type === 'eval.workflow_benchmark')) {
+      throw new Error(
+        `Recursion guard: target workflow "${targetSlug}" contains an eval.workflow_benchmark node and cannot be benchmarked recursively.`,
+      )
+    }
+
+    // 2. Load ground-truth dataset (override -> file -> inline).
+    let cases: BenchmarkCase[] = []
+    let datasetSource = 'inline'
+    if (inputs.datasetOverride !== undefined && inputs.datasetOverride !== null) {
+      cases = parseBenchmarkDataset(inputs.datasetOverride)
+      datasetSource = 'datasetOverride'
+      notes.push(`Loaded ${String(cases.length)} case(s) from datasetOverride.`)
+    }
+    if (cases.length === 0 && datasetPath.length > 0) {
+      try {
+        const loaded = await context.readWorkspaceFile(datasetPath)
+        cases = parseBenchmarkDataset(loaded.content)
+        datasetSource = datasetPath
+        notes.push(`Loaded ${String(cases.length)} case(s) from ${datasetPath}.`)
+      } catch {
+        notes.push(`Dataset file "${datasetPath}" not found or unreadable; checking inlineDatasetJsonl.`)
+      }
+    }
+    if (cases.length === 0 && inlineDataset.length > 0) {
+      cases = parseBenchmarkDataset(inlineDataset)
+      datasetSource = 'inlineDatasetJsonl'
+      notes.push(`Loaded ${String(cases.length)} case(s) from inlineDatasetJsonl.`)
+    }
+
+    const subset = cases.slice(0, maxCases)
+    if (subset.length === 0) {
+      throw new Error('Eval: Workflow Multi-Trial Benchmark has no valid ground-truth test cases (each case needs "input"/"filePath" and an "expected" object).')
+    }
+
+    // 3. Execute all (case × trial) runs through the real target workflow graph.
+    const benchmarkStartMs = Date.now()
+    const totalPlannedTrials = subset.length * trialsPerCase
+    const trialOutcomes: TrialOutcome[] = []
+    const failedTraces: FailedTracePointer[] = []
+    const fieldStats = new Map<string, { matched: number; total: number }>()
+
+    let completedTrials = 0
+    for (let caseIdx = 0; caseIdx < subset.length; caseIdx += 1) {
+      const testCase = subset[caseIdx]
+      if (testCase === undefined) continue
+
+      // Resolve document text: support explicit filePath or single-line relative workspace file reference.
+      let caseInputText = testCase.input
+      if (testCase.filePath !== undefined) {
+        const loadedDoc = await context.readWorkspaceFile(testCase.filePath)
+        caseInputText = loadedDoc.content
+      } else if (
+        !caseInputText.includes('\n')
+        && /\.(?:txt|md|markdown)$/iu.test(caseInputText.trim())
+      ) {
+        try {
+          const loadedDoc = await context.readWorkspaceFile(caseInputText.trim())
+          caseInputText = loadedDoc.content
+        } catch {
+          // Treat as literal inline input if file does not exist.
+        }
+      }
+
+      for (let trial = 1; trial <= trialsPerCase; trial += 1) {
+        if (context.signal.aborted) {
+          throw new Error('Workflow benchmark was cancelled.')
+        }
+
+        context.emitStream({
+          phase: 'generating',
+          elapsedMs: Date.now() - benchmarkStartMs,
+          reasoningChars: completedTrials,
+          responseChars: totalPlannedTrials,
+          reasoningText: `Benchmarking "${targetWorkflow.manifest.name}"`,
+          responseText: `Case ${String(caseIdx + 1)}/${String(subset.length)} (${testCase.id}) · Trial ${String(trial)}/${String(trialsPerCase)} (${String(completedTrials)}/${String(totalPlannedTrials)} done)…`,
+        })
+
+        const subRunId = `${context.runId}_${slugify(testCase.id)}_t${String(trial)}`
+        const runStart = Date.now()
+        const subRun = await context.runSubWorkflow(targetWorkflow, {
+          runId: subRunId,
+          inputText: caseInputText,
+          ...(testCase.metadata !== undefined ? { inputMetadata: testCase.metadata } : {}),
+        })
+
+        completedTrials += 1
+        const extracted = extractTargetWorkflowOutput(subRun, outputNodeId)
+        const fieldResults: FieldComparison[] = []
+        const expectedEntries = Object.entries(testCase.expected)
+
+        for (const [fieldKey, expectedVal] of expectedEntries) {
+          const actualVal = extracted.object !== null ? lookupField(extracted.object, fieldKey) : undefined
+          const matched = extracted.object !== null && valuesMatchGroundTruth(expectedVal, actualVal)
+          fieldResults.push({
+            field: fieldKey,
+            expected: expectedVal,
+            actual: actualVal,
+            passed: matched,
+          })
+          const stat = fieldStats.get(fieldKey) ?? { matched: 0, total: 0 }
+          stat.total += 1
+          if (matched) stat.matched += 1
+          fieldStats.set(fieldKey, stat)
+        }
+
+        const matchedCriteria = fieldResults.filter(f => f.passed).length
+        const totalCriteria = fieldResults.length
+        const failedFields = fieldResults.filter(f => !f.passed).map(f => f.field)
+        const errorMessage = extracted.object === null
+          ? (subRun.error ?? `No parseable JSON object produced by output node (${extracted.nodeId ?? 'auto'}).`)
+          : undefined
+        const allPassed = extracted.object !== null && failedFields.length === 0
+
+        const usage = subRun.summary?.tokenUsage ?? { inputTokens: 0, outputTokens: 0, totalTokens: 0 }
+        const durationMs = subRun.totalDurationMs > 0 ? subRun.totalDurationMs : (Date.now() - runStart)
+
+        const outcome: TrialOutcome = {
+          caseId: testCase.id,
+          trial,
+          runId: subRun.runId,
+          workflowSlug: subRun.workflowSlug,
+          runDir: subRun.runDir,
+          allPassed,
+          matchedCriteria,
+          totalCriteria,
+          durationMs,
+          totalTokens: usage.totalTokens,
+          inputTokens: usage.inputTokens,
+          outputTokens: usage.outputTokens,
+          outputNodeId: extracted.nodeId,
+          actualObject: extracted.object,
+          fieldResults,
+          failedFields,
+          ...(errorMessage !== undefined ? { error: errorMessage } : {}),
+        }
+        trialOutcomes.push(outcome)
+
+        if (!allPassed) {
+          failedTraces.push({
+            caseId: testCase.id,
+            trial,
+            workflowSlug: subRun.workflowSlug,
+            runId: subRun.runId,
+            runDir: subRun.runDir,
+            failedFields,
+            ...(errorMessage !== undefined ? { error: errorMessage } : {}),
+            actualOutput: extracted.object ?? extracted.raw,
+          })
+        }
+      }
+    }
+
+    // 4. Aggregate metrics, per-case stability, per-field accuracy, and Pareto frontier stats.
+    const totalTrials = trialOutcomes.length
+    const allPassCount = trialOutcomes.filter(t => t.allPassed).length
+    const allPassRate = Number((allPassCount / Math.max(1, totalTrials)).toFixed(4))
+    const matchedCriteriaSum = trialOutcomes.reduce((acc, t) => acc + t.matchedCriteria, 0)
+    const totalCriteriaSum = trialOutcomes.reduce((acc, t) => acc + t.totalCriteria, 0)
+    const pooledCriterionPassRate = Number((matchedCriteriaSum / Math.max(1, totalCriteriaSum)).toFixed(4))
+
+    const totalInputTokens = trialOutcomes.reduce((acc, t) => acc + t.inputTokens, 0)
+    const totalOutputTokens = trialOutcomes.reduce((acc, t) => acc + t.outputTokens, 0)
+    const totalTokens = trialOutcomes.reduce((acc, t) => acc + t.totalTokens, 0)
+    const meanTokensPerTrial = Math.round(totalTokens / Math.max(1, totalTrials))
+    const durations = trialOutcomes.map(t => t.durationMs)
+    const meanLatencyMs = Math.round(durations.reduce((acc, d) => acc + d, 0) / Math.max(1, totalTrials))
+    const p95LatencyMs = Math.round(percentile(durations, 95))
+    const totalDurationMs = Date.now() - benchmarkStartMs
+
+    const fieldAccuracy: Record<string, { readonly matched: number; readonly total: number; readonly accuracy: number }> = {}
+    for (const [field, stat] of fieldStats) {
+      fieldAccuracy[field] = {
+        matched: stat.matched,
+        total: stat.total,
+        accuracy: Number((stat.matched / Math.max(1, stat.total)).toFixed(4)),
+      }
+    }
+
+    const perCaseSummary = subset.map((testCase) => {
+      const trials = trialOutcomes.filter(t => t.caseId === testCase.id)
+      const passed = trials.filter(t => t.allPassed).length
+      const matched = trials.reduce((acc, t) => acc + t.matchedCriteria, 0)
+      const total = trials.reduce((acc, t) => acc + t.totalCriteria, 0)
+      const avgTokens = Math.round(trials.reduce((acc, t) => acc + t.totalTokens, 0) / Math.max(1, trials.length))
+      const avgMs = Math.round(trials.reduce((acc, t) => acc + t.durationMs, 0) / Math.max(1, trials.length))
+      const failedFieldCounts = new Map<string, number>()
+      for (const tr of trials) {
+        for (const f of tr.failedFields) {
+          failedFieldCounts.set(f, (failedFieldCounts.get(f) ?? 0) + 1)
+        }
+      }
+      const failedSummary = [...failedFieldCounts.entries()]
+        .map(([f, count]) => `${f} (${String(count)}/${String(trials.length)})`)
+        .join(', ')
+      return {
+        id: testCase.id,
+        passedTrials: passed,
+        totalTrials: trials.length,
+        stability: passed === trials.length ? 'stable_pass' : passed === 0 ? 'stable_fail' : 'flaky',
+        criterionPassRate: Number((matched / Math.max(1, total)).toFixed(4)),
+        meanTokens: avgTokens,
+        meanLatencyMs: avgMs,
+        failedSummary,
+        trials,
+      }
+    })
+
+    // 5. Optional baseline comparison & promotion check (`minPromotionDelta` in percentage points).
+    let baselineComparison: {
+      readonly baselinePath: string
+      readonly baselineAllPassRate: number
+      readonly baselinePooledCriterionPassRate: number
+      readonly deltaAllPassPct: number
+      readonly deltaPooledPct: number
+      readonly minPromotionDelta: number
+      readonly promoted: boolean
+      readonly savedNewBaseline: boolean
+    } | undefined
+
+    if (baselineMetricsPath.length > 0) {
+      let prevAllPass: number | undefined
+      let prevPooled: number | undefined
+      try {
+        const rawBase = await context.readWorkspaceFile(baselineMetricsPath)
+        const parsedBase: unknown = JSON.parse(rawBase.content)
+        if (isPlainRecord(parsedBase)) {
+          if (typeof parsedBase.allPassRate === 'number') prevAllPass = parsedBase.allPassRate
+          if (typeof parsedBase.pooledCriterionPassRate === 'number') prevPooled = parsedBase.pooledCriterionPassRate
+        }
+      } catch {
+        notes.push(`Baseline file "${baselineMetricsPath}" does not exist yet; current run will establish baseline if saveBaselineOnPromote is enabled.`)
+      }
+
+      const baseAll = prevAllPass ?? 0
+      const basePooled = prevPooled ?? 0
+      const deltaAllPassPct = Number(((allPassRate - baseAll) * 100).toFixed(2))
+      const deltaPooledPct = Number(((pooledCriterionPassRate - basePooled) * 100).toFixed(2))
+      const promoted = prevAllPass === undefined
+        ? true
+        : (deltaAllPassPct >= minPromotionDelta || (deltaAllPassPct >= 0 && deltaPooledPct >= minPromotionDelta))
+
+      let savedNewBaseline = false
+      if (saveBaselineOnPromote && promoted) {
+        await context.writeWorkspaceFile(
+          baselineMetricsPath,
+          `${JSON.stringify({
+            updatedAt: new Date().toISOString(),
+            targetWorkflowId: targetWorkflow.id,
+            activeModel: context.activeModel,
+            allPassRate,
+            pooledCriterionPassRate,
+            meanTokensPerTrial,
+            meanLatencyMs,
+          }, null, 2)}\n`,
+        )
+        savedNewBaseline = true
+        notes.push(`Saved promoted baseline metrics to ${baselineMetricsPath}.`)
+      }
+
+      baselineComparison = {
+        baselinePath: baselineMetricsPath,
+        baselineAllPassRate: baseAll,
+        baselinePooledCriterionPassRate: basePooled,
+        deltaAllPassPct,
+        deltaPooledPct,
+        minPromotionDelta,
+        promoted,
+        savedNewBaseline,
+      }
+    }
+
+    const frontierMetrics = {
+      targetWorkflowId: targetWorkflow.id,
+      targetWorkflowName: targetWorkflow.manifest.name,
+      targetWorkflowSlug: targetSlug,
+      datasetSource,
+      activeModel: context.activeModel,
+      caseCount: subset.length,
+      trialsPerCase,
+      totalTrials,
+      allPassCount,
+      allPassRate,
+      matchedCriteria: matchedCriteriaSum,
+      totalCriteria: totalCriteriaSum,
+      pooledCriterionPassRate,
+      fieldAccuracy,
+      pareto: {
+        allPassRate,
+        pooledCriterionPassRate,
+        meanTokensPerTrial,
+        totalTokens,
+        meanLatencyMs,
+        p95LatencyMs,
+        totalDurationMs,
+      },
+      ...(baselineComparison !== undefined ? { baselineComparison } : {}),
+      cases: perCaseSummary,
+    }
+
+    // 6. Build readable Markdown report for `output.rich_viewer` & Trace Inspector.
+    const reportLines: string[] = [
+      `# Workflow Multi-Trial Benchmark: ${targetWorkflow.manifest.name}`,
+      '',
+      `- **Target workflow:** \`${targetWorkflow.id}\` (${String(targetWorkflow.nodes.length)} noder)`,
+      `- **Dataset:** \`${datasetSource}\` (${String(subset.length)} fall × ${String(trialsPerCase)} trials = **${String(totalTrials)} körningar**)`,
+      `- **Aktiv modell:** \`${context.activeModel.provider}/${context.activeModel.model}\``,
+      `- **All-Pass Rate (alla fält rätt):** **${formatPct(allPassRate)}** (${String(allPassCount)}/${String(totalTrials)})`,
+      `- **Pooled Criterion Pass Rate (fältträff):** **${formatPct(pooledCriterionPassRate)}** (${String(matchedCriteriaSum)}/${String(totalCriteriaSum)})`,
+      `- **Pareto (kostnad & latens):** ${String(meanTokensPerTrial)} tokens/trial (totalt ${String(totalTokens)}) · snitt ${String(meanLatencyMs)} ms · P95 ${String(p95LatencyMs)} ms`,
+    ]
+
+    if (baselineComparison !== undefined) {
+      const sign = baselineComparison.deltaAllPassPct >= 0 ? '+' : ''
+      reportLines.push(
+        `- **Baseline-jämförelse (\`${baselineComparison.baselinePath}\`):** ${sign}${String(baselineComparison.deltaAllPassPct)} pp All-Pass (tröskel ${String(baselineComparison.minPromotionDelta)} pp) → **${baselineComparison.promoted ? 'PROMOTE' : 'HOLD'}**`,
+      )
+    }
+
+    reportLines.push(
+      '',
+      '## Resultat per testfall & trial-stabilitet',
+      '',
+      '| Fall | Pass (Trials) | Stabilitet | Fältträff | Snitt-tokens | Snitt-tid | Felande fält |',
+      '|---|---|---|---:|---:|---:|---|',
+      ...perCaseSummary.map(c => (
+        `| ${c.id} | ${String(c.passedTrials)}/${String(c.totalTrials)} | ${c.stability} | ${formatPct(c.criterionPassRate)} | ${String(c.meanTokens)} | ${String(c.meanLatencyMs)} ms | ${c.failedSummary || '—'} |`
+      )),
+      '',
+      '## Träffsäkerhet per fält (0 LLM-tokens)',
+      '',
+      '| Fält | Matchade / Totalt | Träffsäkerhet |',
+      '|---|---:|---:|',
+      ...Object.entries(fieldAccuracy).map(([field, stat]) => (
+        `| \`${field}\` | ${String(stat.matched)}/${String(stat.total)} | ${formatPct(stat.accuracy)} |`
+      )),
+    )
+
+    if (failedTraces.length > 0) {
+      reportLines.push(
+        '',
+        `## Felanalys & råa traces (${String(failedTraces.length)} misslyckade trials)`,
+        '',
+        ...failedTraces.slice(0, 12).map(ft => (
+          `- **${ft.caseId} (trial ${String(ft.trial)})**: felande fält [${ft.failedFields.join(', ') || 'parse-error'}]${ft.error !== undefined ? ` — ${ft.error}` : ''} → \`${ft.runDir}\``
+        )),
+      )
+    } else {
+      reportLines.push('', '## Felanalys', '', 'Alla trials matchade facit på samtliga fält.')
+    }
+
+    const reportMarkdown = reportLines.join('\n')
+
+    const scalarMetrics: MetricRecord = {
+      benchmarkAllPassRate: allPassRate,
+      benchmarkPooledCriterionPassRate: pooledCriterionPassRate,
+      benchmarkCaseCount: subset.length,
+      benchmarkTrialsPerCase: trialsPerCase,
+      benchmarkTotalTrials: totalTrials,
+      benchmarkFailedTrials: failedTraces.length,
+      benchmarkMeanTokens: meanTokensPerTrial,
+      benchmarkMeanLatencyMs: meanLatencyMs,
+      benchmarkP95LatencyMs: p95LatencyMs,
+      ...(baselineComparison !== undefined
+        ? {
+            benchmarkDeltaAllPassPct: baselineComparison.deltaAllPassPct,
+            benchmarkPromoted: baselineComparison.promoted,
+          }
+        : {}),
+    }
+
+    notes.push(
+      `Completed ${String(totalTrials)} end-to-end trial(s) on "${targetWorkflow.id}": allPassRate=${formatPct(allPassRate)}, pooledCriterionPassRate=${formatPct(pooledCriterionPassRate)}.`,
+    )
+
+    return {
+      status: allPassRate > 0 || pooledCriterionPassRate >= 0.5 ? 'success' : 'fail',
+      outputs: {
+        report: reportMarkdown,
+        frontierMetrics,
+        failedTraces,
+        metrics: scalarMetrics,
+      },
+      trace: {
+        inputs,
+        parsedOutput: frontierMetrics,
+        tokenUsage: {
+          inputTokens: totalInputTokens,
+          outputTokens: totalOutputTokens,
+          totalTokens,
+        },
+        notes,
+        metrics: scalarMetrics,
+        preview: {
+          kind: 'markdown',
+          title: `Workflow Benchmark: ${targetWorkflow.manifest.name}`,
+          content: reportMarkdown,
+        },
+      },
+    }
+  },
+}

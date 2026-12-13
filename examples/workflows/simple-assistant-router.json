@@ -1,0 +1,80 @@
+{
+  "schemaVersion": 1,
+  "id": "simple-assistant-router",
+  "manifest": {
+    "name": "Enkel Assistent-router (3 noder)",
+    "version": "1.0.0",
+    "description": "Minimalt 3-nodsflöde för snabb fråga/svar och strukturerad triagering utan separata valideringsgates. Perfekt för att testa flödesbyte och modell-metadata.",
+    "author": "DeepSeek Harness Team",
+    "updatedAt": "2026-12-11T09:00:00.000Z",
+    "targetModel": {
+      "optimizedForModel": "DeepSeek-V41-Flash",
+      "compatibleFamilies": [
+        "DeepSeek-V41-Flash",
+        "deepseek-flash",
+        "DeepSeek-V4-Pro"
+      ],
+      "optimizationNotes": "Trimmad för snabba Flash-modeller med kort direkt prompt och temperatur 0.4. Kräver litet kontextfönster och fungerar bra för snabb idégenerering och triagering."
+    }
+  },
+  "nodes": [
+    {
+      "id": "input_question",
+      "type": "input.document",
+      "label": "Användarfråga / Ärende",
+      "position": {
+        "x": 60,
+        "y": 140
+      },
+      "params": {
+        "sourceMode": "inline",
+        "filePath": "",
+        "text": "Vi behöver bestämma om vår interna kunskapsbas ska indexeras med enkel lexikal sökning (TF-IDF/BM25) eller enbart vektor-embeddings. Ge en kort rekommendation i 3 punkter."
+      }
+    },
+    {
+      "id": "llm_quick_answer",
+      "type": "llm.model_runner",
+      "label": "LLM: Snabbsvar",
+      "position": {
+        "x": 480,
+        "y": 140
+      },
+      "params": {
+        "modelOverride": "",
+        "temperature": 0.4,
+        "maxTokens": 1024
+      }
+    },
+    {
+      "id": "output_answer",
+      "type": "output.result_viewer",
+      "label": "Svar",
+      "position": {
+        "x": 880,
+        "y": 140
+      },
+      "params": {
+        "saveToFile": false,
+        "outputPath": "output/snabbsvar.md",
+        "includeMetadataHeader": false
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e_q_to_llm",
+      "source": "input_question",
+      "sourceHandle": "text",
+      "target": "llm_quick_answer",
+      "targetHandle": "text"
+    },
+    {
+      "id": "e_llm_to_out",
+      "source": "llm_quick_answer",
+      "sourceHandle": "response",
+      "target": "output_answer",
+      "targetHandle": "content"
+    }
+  ]
+}

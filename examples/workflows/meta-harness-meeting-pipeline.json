@@ -1,0 +1,337 @@
+{
+  "schemaVersion": 1,
+  "id": "meta-harness-meeting-pipeline",
+  "manifest": {
+    "name": "Meta-Harness: Mötessammanfattare v2 (Grounding + Auto-Repair)",
+    "version": "2.0.0",
+    "description": "Full Meta-Harness-kedja: deterministisk transkriptstädning, TF-IDF few-shot-exempel, Format Gate, Grounding/Hallucination Gate, styrd 1-stegs reparation och automatisk eval-poängsättning.",
+    "author": "DeepSeek Harness Team",
+    "updatedAt": "2026-12-11T12:00:00.000Z",
+    "targetModel": {
+      "optimizedForModel": "gemma4:12b-mlx",
+      "compatibleFamilies": [
+        "gemma4",
+        "DeepSeek-V4-Pro",
+        "DeepSeek-V41-Flash",
+        "deepseek-chat"
+      ],
+      "optimizationNotes": "Separerar deterministisk kod (städning, TF-IDF, format- och källkontroll, eval-poäng) från modellsteget. Om Grounding Gate upptäcker obelagda påståenden triggas Guided Gate-Repair automatiskt innan slutleverans."
+    }
+  },
+  "nodes": [
+    {
+      "id": "input_transcript",
+      "type": "input.document",
+      "label": "Råtranskript (Källa)",
+      "position": {
+        "x": 20,
+        "y": 180
+      },
+      "params": {
+        "sourceMode": "inline",
+        "filePath": "",
+        "text": "[00:00:12] Karin Lind: Välkomna till Q1-avstämningen om innovationsplattformen och AI-piloten.\n[00:01:05] Erik Holm: Vi testade nodbaserade flöden på 10 mötesprotokoll och fick 100% träff på rubrikerna när format-gaten var aktiv.\n[00:02:40] Sara Nyström: Bra, men vi måste också verifiera att inga nya datum eller personnamn hittas på av modellen. Inga personuppgifter får lämna intern miljö.\n[00:04:15] Beslut: 1) Inför deterministisk Grounding Gate före utskick. 2) Utöka pilotgruppen med 5 handläggare i januari.\n[00:05:10] Åtgärder: Erik bygger Grounding Gate senast 18 december. Martina tittar på testmiljöer för startups.\n[00:06:00] Öppna frågor: Hur hanterar vi förvaltning och drift efter piloten? Vilken lokal Ollama-modell blir standard?"
+      }
+    },
+    {
+      "id": "clean_transcript",
+      "type": "transform.text_preprocessor",
+      "label": "Städa transkript (0 tokens)",
+      "position": {
+        "x": 390,
+        "y": 180
+      },
+      "params": {
+        "stripTimestamps": true,
+        "collapseWhitespace": true,
+        "maxChars": 0,
+        "chunkSizeChars": 0,
+        "chunkOverlapChars": 200
+      }
+    },
+    {
+      "id": "tfidf_examples",
+      "type": "context.tfidf_retriever",
+      "label": "TF-IDF Few-Shot (0 tokens)",
+      "position": {
+        "x": 760,
+        "y": 20
+      },
+      "params": {
+        "examplesFile": ".dsh-examples/meeting-examples.json",
+        "topK": 1,
+        "minScore": 0.01,
+        "maxCharsPerExample": 900,
+        "inlineExamplesJson": ""
+      }
+    },
+    {
+      "id": "prompt_builder",
+      "type": "context.prompt_builder",
+      "label": "Prompt & Strukturbyggare",
+      "position": {
+        "x": 760,
+        "y": 310
+      },
+      "params": {
+        "systemPrompt": "Du är en saklig och strikt källtrogen svensk mötessekreterare. Använd ENDAST namn, datum och siffror som uttryckligen finns i källtexten. Skriv \"Framgår ej av underlaget\" om något saknas.",
+        "userTemplate": "Riktlinjer:\n{{guidelines}}\n\nReferensexempel (följ denna stil):\n{{extra}}\n\nObligatoriska rubriker (##):\n{{sections}}\n\nKälltext ({{metadata}}):\n{{source}}",
+        "guidelines": "Korta sakliga punkter. Ange ansvarig person och tidsplan där det finns i källan.",
+        "requiredSections": "Syfte & Kontext\nFattade beslut\nÅtgärdspunkter med ansvarig\nÖppna frågor",
+        "outputFormat": "markdown"
+      }
+    },
+    {
+      "id": "llm_summarizer",
+      "type": "llm.model_runner",
+      "label": "LLM: Sammanfattare",
+      "position": {
+        "x": 1140,
+        "y": 260
+      },
+      "params": {
+        "modelOverride": "",
+        "temperature": 0.2,
+        "maxTokens": 2048,
+        "reasoningEffort": "inherit",
+        "stopSequences": "",
+        "systemOverride": ""
+      }
+    },
+    {
+      "id": "format_gate",
+      "type": "gate.format_source_check",
+      "label": "Gate 1: Format & Rubriker",
+      "position": {
+        "x": 1510,
+        "y": 210
+      },
+      "params": {
+        "requiredHeadings": "Syfte & Kontext | Syfte & Kontent\nFattade beslut\nÅtgärdspunkter med ansvarig\nÖppna frågor",
+        "requiredKeywords": "",
+        "minLength": 80,
+        "autoRepairFences": true,
+        "requireNonEmpty": true,
+        "failureMode": "fail"
+      }
+    },
+    {
+      "id": "grounding_gate",
+      "type": "gate.hallucination_check",
+      "label": "Gate 2: Grounding / Hallucination",
+      "position": {
+        "x": 1880,
+        "y": 120
+      },
+      "params": {
+        "minGroundingScore": 0.8,
+        "checkNumbersAndDates": true,
+        "checkCapitalizedEntities": true,
+        "checkQuotedSpans": true,
+        "ignoredTerms": "Framgår ej av underlaget, AI, Q1, Steg 1, Steg 2, Ollama",
+        "failureMode": "fail"
+      }
+    },
+    {
+      "id": "guided_repair",
+      "type": "llm.self_repair",
+      "label": "LLM: Guided Gate-Repair",
+      "position": {
+        "x": 2250,
+        "y": 360
+      },
+      "params": {
+        "repairInstruction": "Rätta ENDAST de listade validerings- eller källfelen. Ta bort alla påståenden, namn eller siffror som saknas i källtexten. Returnera den fullständiga korrigerade sammanfattningen.",
+        "modelOverride": "",
+        "temperature": 0.1,
+        "maxTokens": 2048,
+        "reasoningEffort": "inherit",
+        "includeSourceDocument": true
+      }
+    },
+    {
+      "id": "branch_merge",
+      "type": "flow.branch_merge",
+      "label": "Merge: Pass / Repaired",
+      "position": {
+        "x": 2620,
+        "y": 160
+      },
+      "params": {
+        "mergeMode": "first_active",
+        "separator": "\n\n---\n\n"
+      }
+    },
+    {
+      "id": "eval_scorer",
+      "type": "eval.deterministic_scorer",
+      "label": "Eval: Meta-Harness Scorer",
+      "position": {
+        "x": 2990,
+        "y": 40
+      },
+      "params": {
+        "expectedKeywords": "Grounding Gate, Erik, Martina",
+        "targetMinWords": 30,
+        "targetMaxWords": 800,
+        "passThreshold": 0.75
+      }
+    },
+    {
+      "id": "output_final",
+      "type": "output.result_viewer",
+      "label": "Slutlig Mötessammanfattning",
+      "position": {
+        "x": 2990,
+        "y": 310
+      },
+      "params": {
+        "saveToFile": true,
+        "outputPath": "output/meta-harness-motessammanfattning.md",
+        "includeMetadataHeader": true
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "mh_1",
+      "source": "input_transcript",
+      "sourceHandle": "document",
+      "target": "clean_transcript",
+      "targetHandle": "document"
+    },
+    {
+      "id": "mh_2",
+      "source": "clean_transcript",
+      "sourceHandle": "document",
+      "target": "tfidf_examples",
+      "targetHandle": "document"
+    },
+    {
+      "id": "mh_3",
+      "source": "clean_transcript",
+      "sourceHandle": "document",
+      "target": "prompt_builder",
+      "targetHandle": "document"
+    },
+    {
+      "id": "mh_4",
+      "source": "tfidf_examples",
+      "sourceHandle": "examples",
+      "target": "prompt_builder",
+      "targetHandle": "extraContext"
+    },
+    {
+      "id": "mh_5",
+      "source": "prompt_builder",
+      "sourceHandle": "prompt",
+      "target": "llm_summarizer",
+      "targetHandle": "prompt"
+    },
+    {
+      "id": "mh_6",
+      "source": "llm_summarizer",
+      "sourceHandle": "response",
+      "target": "format_gate",
+      "targetHandle": "content"
+    },
+    {
+      "id": "mh_7",
+      "source": "prompt_builder",
+      "sourceHandle": "prompt",
+      "target": "format_gate",
+      "targetHandle": "prompt"
+    },
+    {
+      "id": "mh_8",
+      "source": "clean_transcript",
+      "sourceHandle": "document",
+      "target": "format_gate",
+      "targetHandle": "source"
+    },
+    {
+      "id": "mh_9",
+      "source": "format_gate",
+      "sourceHandle": "pass",
+      "target": "grounding_gate",
+      "targetHandle": "content"
+    },
+    {
+      "id": "mh_10",
+      "source": "clean_transcript",
+      "sourceHandle": "document",
+      "target": "grounding_gate",
+      "targetHandle": "source"
+    },
+    {
+      "id": "mh_11",
+      "source": "grounding_gate",
+      "sourceHandle": "pass",
+      "target": "branch_merge",
+      "targetHandle": "branch_a"
+    },
+    {
+      "id": "mh_12",
+      "source": "format_gate",
+      "sourceHandle": "fail",
+      "target": "guided_repair",
+      "targetHandle": "validation"
+    },
+    {
+      "id": "mh_13",
+      "source": "grounding_gate",
+      "sourceHandle": "fail",
+      "target": "guided_repair",
+      "targetHandle": "validation"
+    },
+    {
+      "id": "mh_14",
+      "source": "prompt_builder",
+      "sourceHandle": "prompt",
+      "target": "guided_repair",
+      "targetHandle": "originalPrompt"
+    },
+    {
+      "id": "mh_15",
+      "source": "clean_transcript",
+      "sourceHandle": "document",
+      "target": "guided_repair",
+      "targetHandle": "source"
+    },
+    {
+      "id": "mh_16",
+      "source": "guided_repair",
+      "sourceHandle": "repaired",
+      "target": "branch_merge",
+      "targetHandle": "branch_b"
+    },
+    {
+      "id": "mh_17",
+      "source": "branch_merge",
+      "sourceHandle": "text",
+      "target": "output_final",
+      "targetHandle": "content"
+    },
+    {
+      "id": "mh_18",
+      "source": "branch_merge",
+      "sourceHandle": "text",
+      "target": "eval_scorer",
+      "targetHandle": "content"
+    },
+    {
+      "id": "mh_19",
+      "source": "format_gate",
+      "sourceHandle": "report",
+      "target": "eval_scorer",
+      "targetHandle": "formatReport"
+    },
+    {
+      "id": "mh_20",
+      "source": "grounding_gate",
+      "sourceHandle": "report",
+      "target": "eval_scorer",
+      "targetHandle": "groundingReport"
+    }
+  ]
+}

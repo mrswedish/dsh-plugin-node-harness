@@ -1,0 +1,164 @@
+{
+  "schemaVersion": 1,
+  "id": "transparent-meeting-summarizer",
+  "manifest": {
+    "name": "Transparent Mötessammanfattare",
+    "version": "1.0.0",
+    "description": "Omvandlar råa svenska mötesanteckningar till en källtrogen, strukturerad mötessammanfattning med en 100 % deterministisk format- och rubrikkontroll.",
+    "author": "DeepSeek Harness Team",
+    "updatedAt": "2026-12-11T09:00:00.000Z",
+    "targetModel": {
+      "optimizedForModel": "deepseek-chat",
+      "compatibleFamilies": [
+        "DeepSeek-V3",
+        "DeepSeek-V4-Pro",
+        "DeepSeek-V41-Flash",
+        "deepseek-chat",
+        "deepseek-reasoner"
+      ],
+      "optimizationNotes": "Optimerat för låg temperatur (0.2) och strikt Markdown-rubrikföljsamhet. Systemprompten förbjuder antaganden utanför källtexten så att varje beslut och åtgärd kan spåras direkt i Trace Inspector."
+    }
+  },
+  "nodes": [
+    {
+      "id": "input_meeting",
+      "type": "input.document",
+      "label": "Mötesanteckningar (Källa)",
+      "position": {
+        "x": 40,
+        "y": 120
+      },
+      "params": {
+        "sourceMode": "inline",
+        "filePath": "",
+        "text": "Möte: Planering Q1 – AI-stöd för intern dokumentgranskning\nDatum: 2026-12-10 | Plats: Mötesrum Eken + Teams\nDeltagare: Karin Lind (Produktägare), Erik Holm (Tech Lead), Sara Nyström (Juridik/Compliance), Johan Berg (Verksamhetsutvecklare)\n\nDiskussion & kontext:\n- Karin öppnade mötet med att gå igenom pilotresultaten från november. Handläggarna uppskattade snabbare sammanfattningar, men påpekade att det var svårt att se varifrån påståenden kom och att vissa rubriker ibland föll bort.\n- Erik visade prototypen med nodbaserat arbetsflöde och lokala körningsloggar i filsystemet (.dsh-harness-runs). Gruppen var enig om att full transparens per steg är ett krav innan bredare införande.\n- Sara betonade att vi måste särskilja deterministiska kodkontroller från LLM-steg, och att inga personuppgifter får skickas till externa molnmodeller förrän säkerhetsgranskningen är klar.\n- Johan undrade om handläggare själva ska kunna spara olika flödesmallar beroende på dokumenttyp och modell.\n\nBeslut:\n1. Vi startar med ett öppet, nodbaserat referensflöde för mötessammanfattning i Steg 1 innan vi bygger klassificering och Hallucination Gate i Steg 2.\n2. Alla körningar ska logga komplett rå input, sammansatt prompt och rått modellsvar till disk för spårbarhet och framtida Meta-Harness-evaluering.\n3. Pilotgruppen utökas med 5 handläggare först efter att format-gaten klarat 100 % av testfallen.\n\nÅtgärder:\n- Erik bygger Steg 1-pluginet med 5 basnoder och spårbarhetsinspektör senast 18 december.\n- Sara tar fram checklista för modellmetadata och godkända modellfamiljer till nästa fredag.\n- Johan samlar in 10 anonymiserade exempelprotokoll som testdata senast 20 december.\n- Karin bokar demo med styrgruppen vecka 2.\n\nKvarstående frågor:\n- Vilken lokal modell (t.ex. DeepSeek-V41-Flash eller on-prem endpoint) ska vara standard i produktionsmiljön?\n- Ska färdiga sammanfattningar sparas direkt till gemensam SharePoint/mapp eller enbart lokalt i workspace i första fasen?"
+      }
+    },
+    {
+      "id": "prompt_builder",
+      "type": "context.prompt_builder",
+      "label": "Prompt & Strukturbyggare",
+      "position": {
+        "x": 420,
+        "y": 100
+      },
+      "params": {
+        "systemPrompt": "Du är en saklig och källtrogen svensk mötessekreterare. Du får ENBART använda information som uttryckligen finns i källtexten. Om något saknas, skriv \"Framgår ej av underlaget\". Använd ren Markdown utan kodblock runt hela svaret.",
+        "userTemplate": "Sammanfatta följande mötesanteckningar på svenska.\n\nRiktlinjer:\n{{guidelines}}\n\nDu MÅSTE inkludera exakt dessa fyra Markdown-rubriker (nivå ##):\n{{sections}}\n\nDokumentmetadata: {{metadata}}\n\nKälltext:\n{{source}}",
+        "guidelines": "Skriv koncist med tydliga punktlistor. Under åtgärdspunkter ska ansvarig person och eventuell tidsplan framgå tydligt.",
+        "requiredSections": "Syfte & Kontext\nFattade beslut\nÅtgärdspunkter med ansvarig\nÖppna frågor",
+        "outputFormat": "markdown"
+      }
+    },
+    {
+      "id": "llm_runner",
+      "type": "llm.model_runner",
+      "label": "LLM: Sammanfattare",
+      "position": {
+        "x": 820,
+        "y": 120
+      },
+      "params": {
+        "modelOverride": "",
+        "temperature": 0.2,
+        "maxTokens": 2048
+      }
+    },
+    {
+      "id": "format_gate",
+      "type": "gate.format_source_check",
+      "label": "Gate: Rubrik- & Källkontroll",
+      "position": {
+        "x": 1180,
+        "y": 110
+      },
+      "params": {
+        "requiredHeadings": "Syfte & Kontext | Syfte & Kontent\nFattade beslut\nÅtgärdspunkter med ansvarig\nÖppna frågor",
+        "requiredKeywords": "",
+        "minLength": 80,
+        "autoRepairFences": true,
+        "requireNonEmpty": true,
+        "failureMode": "fail"
+      }
+    },
+    {
+      "id": "output_pass",
+      "type": "output.result_viewer",
+      "label": "Godkänd Mötessammanfattning",
+      "position": {
+        "x": 1580,
+        "y": 40
+      },
+      "params": {
+        "saveToFile": true,
+        "outputPath": "output/motessammanfattning.md",
+        "includeMetadataHeader": false
+      }
+    },
+    {
+      "id": "output_fail",
+      "type": "output.result_viewer",
+      "label": "Felgren: Gate-rapport (endast vid fel)",
+      "position": {
+        "x": 1580,
+        "y": 310
+      },
+      "params": {
+        "saveToFile": false,
+        "outputPath": "output/motessammanfattning-felrapport.md",
+        "includeMetadataHeader": false
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e_input_to_prompt",
+      "source": "input_meeting",
+      "sourceHandle": "document",
+      "target": "prompt_builder",
+      "targetHandle": "document"
+    },
+    {
+      "id": "e_input_to_gate_source",
+      "source": "input_meeting",
+      "sourceHandle": "document",
+      "target": "format_gate",
+      "targetHandle": "source"
+    },
+    {
+      "id": "e_prompt_to_llm",
+      "source": "prompt_builder",
+      "sourceHandle": "prompt",
+      "target": "llm_runner",
+      "targetHandle": "prompt"
+    },
+    {
+      "id": "e_prompt_to_gate",
+      "source": "prompt_builder",
+      "sourceHandle": "prompt",
+      "target": "format_gate",
+      "targetHandle": "prompt"
+    },
+    {
+      "id": "e_llm_to_gate",
+      "source": "llm_runner",
+      "sourceHandle": "response",
+      "target": "format_gate",
+      "targetHandle": "content"
+    },
+    {
+      "id": "e_gate_pass_to_output",
+      "source": "format_gate",
+      "sourceHandle": "pass",
+      "target": "output_pass",
+      "targetHandle": "content"
+    },
+    {
+      "id": "e_gate_fail_to_error_viewer",
+      "source": "format_gate",
+      "sourceHandle": "fail",
+      "target": "output_fail",
+      "targetHandle": "validation"
+    }
+  ]
+}

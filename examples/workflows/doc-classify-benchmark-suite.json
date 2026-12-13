@@ -1,0 +1,89 @@
+{
+  "schemaVersion": 1,
+  "id": "doc-classify-benchmark-suite",
+  "manifest": {
+    "name": "Meta-Harness: 3-Trial Benchmark Suite (Dokumentklassificering)",
+    "version": "1.0.0",
+    "description": "Kör hela nodgrafen doc-classify-contrastive-baseline i 3 trials per dokument mot facit i .dsh-evals/doc_classification_dev.jsonl, visar Markdown-rapporten direkt på canvasen och skickar felande traces till Meta: Trace Analyzer.",
+    "author": "DeepSeek Harness Team",
+    "updatedAt": "2026-12-11T14:30:00.000Z",
+    "targetModel": {
+      "optimizedForModel": "DeepSeek-V41-Flash",
+      "compatibleFamilies": [
+        "DeepSeek-V41-Flash",
+        "gemma4",
+        "deepseek-chat"
+      ],
+      "optimizationNotes": "Kör 7 kluriga testdokument × 3 trials = 21 end-to-end-körningar (0 LLM-tokens för själva poängsättningen). Sätt trialsPerCase=1 för snabb röktest och 3 för stabil Pareto-mätning."
+    }
+  },
+  "nodes": [
+    {
+      "id": "workflow_bench",
+      "type": "eval.workflow_benchmark",
+      "label": "3-Trial Workflow Benchmark",
+      "position": {
+        "x": 40,
+        "y": 140
+      },
+      "params": {
+        "targetWorkflowPath": ".dsh-workflows/doc-classify-contrastive-baseline.json",
+        "datasetPath": ".dsh-evals/doc_classification_dev.jsonl",
+        "trialsPerCase": 3,
+        "outputNodeId": "output_json",
+        "minPromotionDelta": 1,
+        "inlineDatasetJsonl": "",
+        "baselineMetricsPath": ".dsh-evals/doc_classification_baseline.json",
+        "saveBaselineOnPromote": true,
+        "maxCases": 20
+      }
+    },
+    {
+      "id": "bench_viewer",
+      "type": "output.rich_viewer",
+      "label": "Benchmark-rapport (Markdown)",
+      "position": {
+        "x": 470,
+        "y": 40
+      },
+      "width": 480,
+      "params": {
+        "displayMode": "markdown",
+        "title": "3-Trial Benchmark Resultat",
+        "maxHeightPx": 420
+      }
+    },
+    {
+      "id": "trace_analyzer",
+      "type": "meta.trace_analyzer",
+      "label": "Meta: Felanalys & Promptförslag",
+      "position": {
+        "x": 470,
+        "y": 420
+      },
+      "params": {
+        "targetWorkflowSlug": "doc-classify-contrastive-baseline",
+        "maxRuns": 8,
+        "modelOverride": "",
+        "saveProposalPath": "output/classification-meta-proposal.md",
+        "reasoningEffort": "inherit"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "bs_1",
+      "source": "workflow_bench",
+      "sourceHandle": "report",
+      "target": "bench_viewer",
+      "targetHandle": "content"
+    },
+    {
+      "id": "bs_2",
+      "source": "workflow_bench",
+      "sourceHandle": "failedTraces",
+      "target": "trace_analyzer",
+      "targetHandle": "failedTraces"
+    }
+  ]
+}

@@ -1,0 +1,50 @@
+[
+  {
+    "id": "ex_avtal_pub",
+    "sha256": "demo_ex_avtal_pub",
+    "title": "PUB-avtal molntjänst (Avtal)",
+    "label": "Avtal",
+    "tags": ["avtal", "pub", "gdpr", "sekretess", "molntjänst"],
+    "input": "Personuppgiftsbiträdesavtal (PUB-avtal) mellan kommunen och extern molnleverantör avseende hantering av anställdas uppgifter. Signering krävs av juridik och informationssäkerhet.",
+    "output": "{\"documentType\":\"Avtal\",\"securityClass\":\"GUL\",\"retentionYears\":10,\"archiveRequired\":true}",
+    "metadata": { "currentPath": "inkorg/pub_avtal_moln.md" },
+    "score": 1.0,
+    "createdAt": "2026-12-11T12:00:00.000Z"
+  },
+  {
+    "id": "ex_policy_gdpr",
+    "sha256": "demo_ex_policy_gdpr",
+    "title": "Intern GDPR- och molnriktlinje (Policy)",
+    "label": "Policy",
+    "tags": ["policy", "riktlinje", "gdpr", "sekretess", "molntjänst"],
+    "input": "Intern riktlinje för hur kommunen ska bedöma molntjänster och teckna personuppgiftsbiträdesavtal (PUB-avtal) enligt GDPR. Beskriver principer men utgör inte ett enskilt avtal.",
+    "output": "{\"documentType\":\"Policy\",\"securityClass\":\"GRÖN\",\"retentionYears\":5,\"archiveRequired\":true}",
+    "metadata": { "currentPath": "styrning/gdpr_molnpolicy.md" },
+    "score": 1.0,
+    "createdAt": "2026-12-11T12:00:00.000Z"
+  },
+  {
+    "id": "ex_faktura_konsult",
+    "sha256": "demo_ex_faktura_konsult",
+    "title": "Konsultfaktura IT-säkerhet (Faktura)",
+    "label": "Faktura",
+    "tags": ["faktura", "belopp", "moms", "betalning", "leverantör"],
+    "input": "Faktura #2026-4418 från NordSec AB avseende 32 timmar GDPR-granskning av molntjänst. Totalt belopp 48 000 SEK exkl. moms. Förfallodatum 30 dagar, BG 5541-8890.",
+    "output": "{\"documentType\":\"Faktura\",\"securityClass\":\"GUL\",\"retentionYears\":7,\"archiveRequired\":true}",
+    "metadata": { "currentPath": "ekonomi/faktura_4418.md" },
+    "score": 1.0,
+    "createdAt": "2026-12-11T12:00:00.000Z"
+  },
+  {
+    "id": "ex_beslut_namnd",
+    "sha256": "demo_ex_beslut_namnd",
+    "title": "Nämndbeslut AI-pilot (Beslut)",
+    "label": "Beslut",
+    "tags": ["beslut", "protokoll", "nämnd", "diarienummer"],
+    "input": "Protokollsutdrag KS 2026/114: Kommunstyrelsen beslutar att godkänna AI-piloten för dokumenthantering under Q1 2026 med en ram på 350 000 kr. Protokollet är justerat och arkiveras.",
+    "output": "{\"documentType\":\"Beslut\",\"securityClass\":\"GRÖN\",\"retentionYears\":99,\"archiveRequired\":true}",
+    "metadata": { "currentPath": "diarium/ks_2026_114.md" },
+    "score": 1.0,
+    "createdAt": "2026-12-11T12:00:00.000Z"
+  }
+]

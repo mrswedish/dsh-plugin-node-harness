@@ -1,0 +1,10 @@
+node_modules/
+lib/
+dist/
+.dsh-harness-runs/
+output/
+*.tsbuildinfo
+.DS_Store
+._*
+.env
+.env.*

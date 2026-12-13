@@ -1,0 +1,274 @@
+{
+  "schemaVersion": 1,
+  "id": "doc-classify-contrastive-baseline",
+  "manifest": {
+    "name": "Meta-Harness: Dokumentklassificering (Kontrastiv Baseline)",
+    "version": "1.0.0",
+    "description": "Klassificerar svenska dokument i 4 klasser + säkerhetsklass (ÖPPEN/GUL/RÖD) + arkivkrav med 0-token Label-Primed & Contrastive TF-IDF retrieval och deterministisk JSON Schema Landing Gate (+ självlagning).",
+    "author": "DeepSeek Harness Team",
+    "updatedAt": "2026-12-11T14:30:00.000Z",
+    "targetModel": {
+      "optimizedForModel": "DeepSeek-V41-Flash",
+      "compatibleFamilies": [
+        "DeepSeek-V41-Flash",
+        "gemma4",
+        "deepseek-chat"
+      ],
+      "optimizationNotes": "Använder label_primed_contrastive mot .dsh-examples/doc_classification_seed.json (0 LLM-tokens) för att tydliggöra gränsfall (t.ex. anställningsavtal vs PUB-avtal och APT vs IT-incident). Låg temperatur (0.1) och strikt enum-schema. På lokal Gemma 4/Ollama rekommenderas Thinking: Off för snabb 3-trial-benchmark."
+    }
+  },
+  "nodes": [
+    {
+      "id": "input_doc",
+      "type": "input.document",
+      "label": "Inkommande dokument",
+      "position": {
+        "x": 20,
+        "y": 180
+      },
+      "params": {
+        "sourceMode": "inline",
+        "filePath": "",
+        "text": "Anställningsavtal för Maria Lind (personnummer 880519-4120). Tjänst: Systemarkitekt, heltid, månadslön 54 000 kr, 6 månaders provanställning från 2026-02-01. Undertecknas av HR-chef och medarbetare."
+      }
+    },
+    {
+      "id": "clean_doc",
+      "type": "transform.text_preprocessor",
+      "label": "Normalisera text (0 tokens)",
+      "position": {
+        "x": 370,
+        "y": 180
+      },
+      "params": {
+        "stripTimestamps": false,
+        "collapseWhitespace": true,
+        "maxChars": 6000,
+        "chunkSizeChars": 0,
+        "chunkOverlapChars": 200
+      }
+    },
+    {
+      "id": "contrastive_retriever",
+      "type": "context.tfidf_retriever",
+      "label": "TF-IDF Kontrastiv Retrieval (0 tokens)",
+      "position": {
+        "x": 730,
+        "y": 10
+      },
+      "params": {
+        "mode": "label_primed_contrastive",
+        "examplesFile": ".dsh-examples/doc_classification_seed.json",
+        "topK": 2,
+        "validLabels": "Avtal & Juridik, HR & Personuppgifter, Mötesprotokoll / APT, IT- & Driftavvikelse",
+        "pairCount": 2,
+        "confirmCount": 3,
+        "challengeCount": 3,
+        "draftLabelOverride": "",
+        "minScore": 0.01,
+        "maxCharsPerExample": 900,
+        "inlineExamplesJson": ""
+      }
+    },
+    {
+      "id": "prompt_classifier",
+      "type": "context.prompt_builder",
+      "label": "Prompt: Kontrastiv Klassificering",
+      "position": {
+        "x": 730,
+        "y": 340
+      },
+      "params": {
+        "systemPrompt": "Du är en strikt svensk dokumentklassificerare och informationssäkerhetsgranskare. Svara ENDAST med ett giltigt JSON-objekt utan förklarande text före eller efter. Följ alltid de kontrastiva gränsfallen noga: individuella anställningsavtal med personnummer är \"HR & Personuppgifter\" (RÖD), inte affärsavtal; APT-protokoll som nämner IT-strul i förbigående är \"Mötesprotokoll / APT\"; tekniska intrång/dataläckor med personuppgifter är \"IT- & Driftavvikelse\" (RÖD, archiveRequired: true).",
+        "userTemplate": "Klassificera dokumentet nedan till exakt JSON med nycklarna:\n- \"documentType\": en av [\"Avtal & Juridik\", \"HR & Personuppgifter\", \"Mötesprotokoll / APT\", \"IT- & Driftavvikelse\"]\n- \"securityClass\": en av [\"ÖPPEN\", \"GUL\", \"RÖD\"]\n- \"archiveRequired\": boolean (true för avtal, personalakter/rehab, formella APT/ledningsprotokoll och IMY-säkerhetsincidenter; false för löpande rekryteringsurval, informella arbetsmöten och vanliga tekniska driftavbrott)\n- \"rationale\": kort svensk motivering (1–2 meningar)\n\nReferensbank & kontrastiva gränsfall:\n{{extra}}\n\nDokumentmetadata: {{metadata}}\n\nDokument att klassificera:\n{{source}}",
+        "guidelines": "Returnera endast ren JSON enligt schemat.",
+        "requiredSections": "documentType\nsecurityClass\narchiveRequired\nrationale",
+        "outputFormat": "json"
+      }
+    },
+    {
+      "id": "llm_classifier",
+      "type": "llm.model_runner",
+      "label": "LLM: Dokumentklassificerare",
+      "position": {
+        "x": 1120,
+        "y": 240
+      },
+      "params": {
+        "modelOverride": "",
+        "temperature": 0.1,
+        "maxTokens": 1024,
+        "reasoningEffort": "inherit",
+        "stopSequences": "",
+        "systemOverride": ""
+      }
+    },
+    {
+      "id": "schema_gate",
+      "type": "gate.schema_landing",
+      "label": "Gate: JSON Schema Landing",
+      "position": {
+        "x": 1500,
+        "y": 180
+      },
+      "params": {
+        "schemaSpec": "{\n  \"required\": [\n    \"documentType\",\n    \"securityClass\",\n    \"archiveRequired\",\n    \"rationale\"\n  ],\n  \"properties\": {\n    \"documentType\": {\n      \"type\": \"string\",\n      \"enum\": [\n        \"Avtal & Juridik\",\n        \"HR & Personuppgifter\",\n        \"Mötesprotokoll / APT\",\n        \"IT- & Driftavvikelse\"\n      ]\n    },\n    \"securityClass\": {\n      \"type\": \"string\",\n      \"enum\": [\n        \"ÖPPEN\",\n        \"GUL\",\n        \"RÖD\"\n      ]\n    },\n    \"archiveRequired\": {\n      \"type\": \"boolean\"\n    },\n    \"rationale\": {\n      \"type\": \"string\",\n      \"minLength\": 5\n    }\n  }\n}",
+        "extractFromMarkdown": true,
+        "repairTrailingCommas": true,
+        "stripUnknownFields": false,
+        "failureMode": "fail"
+      }
+    },
+    {
+      "id": "schema_repair",
+      "type": "llm.self_repair",
+      "label": "LLM: Guided Schema-Repair",
+      "position": {
+        "x": 1890,
+        "y": 380
+      },
+      "params": {
+        "repairInstruction": "Returnera ENDAST ett giltigt JSON-objekt som uppfyller alla saknade/felaktiga schemafält (documentType, securityClass, archiveRequired, rationale) med exakta enum-värden.",
+        "modelOverride": "",
+        "temperature": 0.05,
+        "maxTokens": 1024,
+        "reasoningEffort": "inherit",
+        "includeSourceDocument": true
+      }
+    },
+    {
+      "id": "merge_result",
+      "type": "flow.branch_merge",
+      "label": "Merge: Landad JSON",
+      "position": {
+        "x": 2270,
+        "y": 180
+      },
+      "params": {
+        "mergeMode": "first_active",
+        "separator": "\n"
+      }
+    },
+    {
+      "id": "output_json",
+      "type": "output.result_viewer",
+      "label": "Klassificeringsresultat (JSON)",
+      "position": {
+        "x": 2640,
+        "y": 180
+      },
+      "params": {
+        "saveToFile": false,
+        "outputPath": "output/classification-result.json",
+        "includeMetadataHeader": false
+      }
+    },
+    {
+      "id": "rich_preview",
+      "type": "output.rich_viewer",
+      "label": "Förhandsvisning (JSON)",
+      "position": {
+        "x": 3010,
+        "y": 180
+      },
+      "params": {
+        "displayMode": "json",
+        "title": "Landad dokumentklassificering",
+        "maxHeightPx": 320
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "cb_1",
+      "source": "input_doc",
+      "sourceHandle": "document",
+      "target": "clean_doc",
+      "targetHandle": "document"
+    },
+    {
+      "id": "cb_2",
+      "source": "clean_doc",
+      "sourceHandle": "document",
+      "target": "contrastive_retriever",
+      "targetHandle": "document"
+    },
+    {
+      "id": "cb_3",
+      "source": "clean_doc",
+      "sourceHandle": "document",
+      "target": "prompt_classifier",
+      "targetHandle": "document"
+    },
+    {
+      "id": "cb_4",
+      "source": "contrastive_retriever",
+      "sourceHandle": "examples",
+      "target": "prompt_classifier",
+      "targetHandle": "extraContext"
+    },
+    {
+      "id": "cb_5",
+      "source": "prompt_classifier",
+      "sourceHandle": "prompt",
+      "target": "llm_classifier",
+      "targetHandle": "prompt"
+    },
+    {
+      "id": "cb_6",
+      "source": "llm_classifier",
+      "sourceHandle": "response",
+      "target": "schema_gate",
+      "targetHandle": "content"
+    },
+    {
+      "id": "cb_7",
+      "source": "schema_gate",
+      "sourceHandle": "passText",
+      "target": "merge_result",
+      "targetHandle": "branch_a"
+    },
+    {
+      "id": "cb_8",
+      "source": "schema_gate",
+      "sourceHandle": "fail",
+      "target": "schema_repair",
+      "targetHandle": "validation"
+    },
+    {
+      "id": "cb_9",
+      "source": "prompt_classifier",
+      "sourceHandle": "prompt",
+      "target": "schema_repair",
+      "targetHandle": "originalPrompt"
+    },
+    {
+      "id": "cb_10",
+      "source": "clean_doc",
+      "sourceHandle": "document",
+      "target": "schema_repair",
+      "targetHandle": "source"
+    },
+    {
+      "id": "cb_11",
+      "source": "schema_repair",
+      "sourceHandle": "repaired",
+      "target": "merge_result",
+      "targetHandle": "branch_b"
+    },
+    {
+      "id": "cb_12",
+      "source": "merge_result",
+      "sourceHandle": "text",
+      "target": "output_json",
+      "targetHandle": "content"
+    },
+    {
+      "id": "cb_13",
+      "source": "output_json",
+      "sourceHandle": "result",
+      "target": "rich_preview",
+      "targetHandle": "content"
+    }
+  ]
+}

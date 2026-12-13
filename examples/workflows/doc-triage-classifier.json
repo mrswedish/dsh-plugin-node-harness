@@ -1,0 +1,226 @@
+{
+  "schemaVersion": 1,
+  "id": "doc-triage-classifier",
+  "manifest": {
+    "name": "Meta-Harness: Dokumenttriagering & Schema-landning",
+    "version": "1.0.0",
+    "description": "Routar dokument deterministiskt (0 tokens) via Lexical Router till specialiserade prompter och landar resultatet genom en strikt JSON Schema Gate.",
+    "author": "DeepSeek Harness Team",
+    "updatedAt": "2026-12-11T12:00:00.000Z",
+    "targetModel": {
+      "optimizedForModel": "DeepSeek-V41-Flash",
+      "compatibleFamilies": [
+        "DeepSeek-V41-Flash",
+        "gemma4",
+        "deepseek-chat"
+      ],
+      "optimizationNotes": "Optimerat för snabba modeller med låg temperatur (0.1) och deterministisk JSON Schema-landning efter lexikal förklassificering."
+    }
+  },
+  "nodes": [
+    {
+      "id": "input_doc",
+      "type": "input.document",
+      "label": "Inkommande dokument",
+      "position": {
+        "x": 30,
+        "y": 180
+      },
+      "params": {
+        "sourceMode": "inline",
+        "filePath": "",
+        "text": "Ärende: Granskning av nytt personuppgiftsbiträdesavtal (PUB-avtal) inför införande av molntjänst. Sekretess och GDPR-krav måste kontrolleras av juridik före signering den 15 januari. Hög prioritet."
+      }
+    },
+    {
+      "id": "lexical_router",
+      "type": "router.lexical",
+      "label": "Lexical Router (0 tokens)",
+      "position": {
+        "x": 400,
+        "y": 170
+      },
+      "params": {
+        "routeALabel": "Möte / Protokoll",
+        "routeAKeywords": "möte, deltagare, protokoll, agenda, beslut",
+        "routeBLabel": "Avtal / GDPR / Policy",
+        "routeBKeywords": "avtal, pub-avtal, gdpr, personuppgift, sekretess, juridik, policy",
+        "routeCLabel": "Incident / Support",
+        "routeCKeywords": "felanmälan, incident, driftsstörning, bugg",
+        "minMatchCount": 1,
+        "caseSensitive": false
+      }
+    },
+    {
+      "id": "prompt_meeting",
+      "type": "context.prompt_builder",
+      "label": "Prompt A: Mötes-JSON",
+      "position": {
+        "x": 790,
+        "y": 20
+      },
+      "params": {
+        "systemPrompt": "Returnera ENDAST giltig JSON utan kringtext.",
+        "userTemplate": "Klassificera detta mötesdokument som JSON med fälten category (\"meeting\"), summary, priority (\"low\"|\"medium\"|\"high\") och action_items (array).\n\nDokument:\n{{source}}",
+        "guidelines": " strikt JSON",
+        "requiredSections": "category\nsummary\npriority\naction_items",
+        "outputFormat": "json"
+      }
+    },
+    {
+      "id": "prompt_policy",
+      "type": "context.prompt_builder",
+      "label": "Prompt B: Juridik/GDPR-JSON",
+      "position": {
+        "x": 790,
+        "y": 320
+      },
+      "params": {
+        "systemPrompt": "Du är en juridisk triageringsassistent. Returnera ENDAST giltig JSON utan kringtext.",
+        "userTemplate": "Extrahera strukturerad triagerings-JSON med exakt nycklarna: category (\"policy\"), summary (kort svensk sammanfattning), priority (\"low\"|\"medium\"|\"high\") och action_items (lista med nödvändiga åtgärder).\n\nDokument:\n{{source}}",
+        "guidelines": "Strikt JSON enligt schema.",
+        "requiredSections": "category\nsummary\npriority\naction_items",
+        "outputFormat": "json"
+      }
+    },
+    {
+      "id": "merge_prompt",
+      "type": "flow.branch_merge",
+      "label": "Merge Aktiv Prompt",
+      "position": {
+        "x": 1170,
+        "y": 170
+      },
+      "params": {
+        "mergeMode": "first_active",
+        "separator": "\n\n"
+      }
+    },
+    {
+      "id": "llm_extract",
+      "type": "llm.model_runner",
+      "label": "LLM: JSON-Extraktor",
+      "position": {
+        "x": 1530,
+        "y": 170
+      },
+      "params": {
+        "modelOverride": "",
+        "temperature": 0.1,
+        "maxTokens": 1024,
+        "reasoningEffort": "inherit",
+        "stopSequences": "",
+        "systemOverride": ""
+      }
+    },
+    {
+      "id": "schema_gate",
+      "type": "gate.schema_landing",
+      "label": "Gate: JSON Schema Landing",
+      "position": {
+        "x": 1890,
+        "y": 150
+      },
+      "params": {
+        "schemaSpec": "{\n  \"required\": [\n    \"category\",\n    \"summary\",\n    \"priority\",\n    \"action_items\"\n  ],\n  \"properties\": {\n    \"category\": {\n      \"type\": \"string\",\n      \"enum\": [\n        \"meeting\",\n        \"policy\",\n        \"support\",\n        \"other\"\n      ]\n    },\n    \"summary\": {\n      \"type\": \"string\",\n      \"minLength\": 10\n    },\n    \"priority\": {\n      \"type\": \"string\",\n      \"enum\": [\n        \"low\",\n        \"medium\",\n        \"high\"\n      ]\n    },\n    \"action_items\": {\n      \"type\": \"array\"\n    }\n  }\n}",
+        "extractFromMarkdown": true,
+        "repairTrailingCommas": true,
+        "stripUnknownFields": false,
+        "failureMode": "fail"
+      }
+    },
+    {
+      "id": "output_json",
+      "type": "output.result_viewer",
+      "label": "Validerad JSON-Leverans",
+      "position": {
+        "x": 2280,
+        "y": 80
+      },
+      "params": {
+        "saveToFile": false,
+        "outputPath": "output/triage-result.json",
+        "includeMetadataHeader": false
+      }
+    },
+    {
+      "id": "output_schema_fail",
+      "type": "output.result_viewer",
+      "label": "Felgren: Schema-rapport",
+      "position": {
+        "x": 2280,
+        "y": 340
+      },
+      "params": {
+        "saveToFile": false,
+        "outputPath": "output/triage-error.md",
+        "includeMetadataHeader": false
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "dt_1",
+      "source": "input_doc",
+      "sourceHandle": "document",
+      "target": "lexical_router",
+      "targetHandle": "document"
+    },
+    {
+      "id": "dt_2",
+      "source": "lexical_router",
+      "sourceHandle": "route_a",
+      "target": "prompt_meeting",
+      "targetHandle": "document"
+    },
+    {
+      "id": "dt_3",
+      "source": "lexical_router",
+      "sourceHandle": "route_b",
+      "target": "prompt_policy",
+      "targetHandle": "document"
+    },
+    {
+      "id": "dt_4",
+      "source": "prompt_meeting",
+      "sourceHandle": "prompt",
+      "target": "merge_prompt",
+      "targetHandle": "branch_a"
+    },
+    {
+      "id": "dt_5",
+      "source": "prompt_policy",
+      "sourceHandle": "prompt",
+      "target": "merge_prompt",
+      "targetHandle": "branch_b"
+    },
+    {
+      "id": "dt_6",
+      "source": "merge_prompt",
+      "sourceHandle": "merged",
+      "target": "llm_extract",
+      "targetHandle": "prompt"
+    },
+    {
+      "id": "dt_7",
+      "source": "llm_extract",
+      "sourceHandle": "response",
+      "target": "schema_gate",
+      "targetHandle": "content"
+    },
+    {
+      "id": "dt_8",
+      "source": "schema_gate",
+      "sourceHandle": "passText",
+      "target": "output_json",
+      "targetHandle": "content"
+    },
+    {
+      "id": "dt_9",
+      "source": "schema_gate",
+      "sourceHandle": "fail",
+      "target": "output_schema_fail",
+      "targetHandle": "validation"
+    }
+  ]
+}
