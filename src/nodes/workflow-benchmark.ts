@@ -210,11 +210,11 @@ function extractTargetWorkflowOutput(
     }
   }
 
-  // Priority 2: Last executed `gate.schema_landing` node with `schemaData`.
+  // Priority 2: Last executed `gate.schema_landing` or `gate.icd10_se_validator` node with `schemaData`.
   for (let i = executed.length - 1; i >= 0; i -= 1) {
     const trace = executed[i]
     if (trace === undefined) continue
-    if (trace.nodeType === 'gate.schema_landing') {
+    if (trace.nodeType === 'gate.schema_landing' || trace.nodeType === 'gate.icd10_se_validator') {
       const obj = extractObjectFromTrace(trace)
       if (obj !== undefined) return { nodeId: trace.nodeId, object: obj, raw: trace.parsedOutput }
     }
@@ -588,8 +588,27 @@ export const workflowBenchmarkNode: NodeDefinition = {
         const expectedEntries = Object.entries(testCase.expected)
 
         for (const [fieldKey, expectedVal] of expectedEntries) {
-          const actualVal = extracted.object !== null ? lookupField(extracted.object, fieldKey) : undefined
-          const matched = extracted.object !== null && valuesMatchGroundTruth(expectedVal, actualVal)
+          let actualVal: unknown
+          let matched = false
+          if ((fieldKey === 'requiredKeywords' || fieldKey === 'redFlagsKeywords') && Array.isArray(expectedVal)) {
+            const keywords = expectedVal.filter((k): k is string => typeof k === 'string' && k.trim().length > 0)
+            const haystackSource = fieldKey === 'redFlagsKeywords'
+              ? lookupField(extracted.object ?? {}, 'redFlags')
+              : extracted.object
+            const haystack = haystackSource === undefined || haystackSource === null
+              ? ''
+              : typeof haystackSource === 'string'
+                ? haystackSource.toLowerCase()
+                : JSON.stringify(haystackSource).toLowerCase()
+            actualVal = haystackSource
+            matched = extracted.object !== null && keywords.every((pattern) => {
+              const aliases = pattern.split('|').map(a => a.trim().toLowerCase()).filter(Boolean)
+              return aliases.some(alias => haystack.includes(alias))
+            })
+          } else {
+            actualVal = extracted.object !== null ? lookupField(extracted.object, fieldKey) : undefined
+            matched = extracted.object !== null && valuesMatchGroundTruth(expectedVal, actualVal)
+          }
           fieldResults.push({
             field: fieldKey,
             expected: expectedVal,

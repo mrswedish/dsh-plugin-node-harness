@@ -1,0 +1,133 @@
+[
+  {
+    "id": "sv_clin_seed_n300_cystit",
+    "sha256": "sv_clin_seed_n300_cystit_v1",
+    "title": "Nedre UVI / Akut cystit utan feber (N30.0)",
+    "label": "N30.0",
+    "tags": [
+      "uvi",
+      "cystit",
+      "miktion",
+      "sveda",
+      "urinvägar",
+      "afebril"
+    ],
+    "input": "Fiktiv anteckning: 29-årig kvinna med nytillkommen sveda vid miktion och täta trängningar sedan 2 dygn. Helt feberfri (temp 36.8), AT gott, ingen flank- eller dunkömhet över njurloger. Urinsticka positiv för nitrit och leukocyter.",
+    "output": "{\"primaryIcd10Se\":\"N30.0\",\"diagnosisSv\":\"Akut cystit (nedre okomplicerad urinvägsinfektion)\",\"differentialDiagnoses\":[\"Uretrit\",\"Akut pyelonefrit (N10.9)\",\"Vaginit\"],\"redFlags\":[\"Tillkommande feber >38 C\",\"Flankvärk eller dunkömhet över njurloge\",\"Illamående/kräkningar\"],\"reasoningSv\":\"Afebril kvinna med isolerade nedre urinvägssymtom (sveda, trängningar) utan dunkömhet talar för okomplicerad akut cystit (N30.0), ej pyelonefrit.\",\"triageLevel\":\"PRIMÄRVÅRD\"}",
+    "metadata": {
+      "clinicalGroup": "Urologi",
+      "setting": "Primärvård"
+    },
+    "score": 1,
+    "createdAt": "2026-12-13T18:00:00.000Z"
+  },
+  {
+    "id": "sv_clin_seed_n109_pyelonefrit",
+    "sha256": "sv_clin_seed_n109_pyelonefrit_v1",
+    "title": "Övre UVI / Akut pyelonefrit med dunkömhet & feber (N10.9)",
+    "label": "N10.9",
+    "tags": [
+      "uvi",
+      "pyelonefrit",
+      "feber",
+      "frossa",
+      "dunkömhet",
+      "crp"
+    ],
+    "input": "Fiktiv anteckning: 41-årig kvinna som efter ett par dagars sveda vid miktion utvecklat hög feber 39.4, frossbrytningar och smärta mot höger flank. Status: Påverkat AT, HF 102, AF 20, uttalad dunkömhet över höger njurloge. CRP 168 mg/L.",
+    "output": "{\"primaryIcd10Se\":\"N10.9\",\"diagnosisSv\":\"Akut pyelonefrit (övre urinvägsinfektion)\",\"differentialDiagnoses\":[\"Akut cystit (N30.0)\",\"Urosepsis (A41.9)\",\"Njursten med obstruerande infektion (N20.0)\"],\"redFlags\":[\"Tecken på sepsis (hypotoni, AF >=22, konfusion)\",\"Graviditet\",\"Krampande smärta tydande på avflödeshinder\"],\"reasoningSv\":\"Miktionssveda i kombination med hög feber, frossa, förhöjt CRP och flankdunkömhet skiljer övre UVI/pyelonefrit (N10.9) från vanlig cystit (N30.0).\",\"triageLevel\":\"SKYNDSAMT\"}",
+    "metadata": {
+      "clinicalGroup": "Urologi",
+      "setting": "Akutmottagning / Jourcentral"
+    },
+    "score": 1,
+    "createdAt": "2026-12-13T18:00:00.000Z"
+  },
+  {
+    "id": "sv_clin_seed_g442_spanning",
+    "sha256": "sv_clin_seed_g442_spanning_v1",
+    "title": "Huvudvärk av spänningstyp (G44.2)",
+    "label": "G44.2",
+    "tags": [
+      "huvudvärk",
+      "spänningshuvudvärk",
+      "bilateral",
+      "kronisk"
+    ],
+    "input": "Fiktiv anteckning: 38-årig man med gradvis insättande bilateral, dov och tryckande huvudvärk likt ett band runt pannan sedan 3 dagar. Inget illamående, ingen fotofobi, inte urakut debut. AT gott, BT 122/78, ömhet över nackmuskulatur, neurologstatus u.a.",
+    "output": "{\"primaryIcd10Se\":\"G44.2\",\"diagnosisSv\":\"Huvudvärk av spänningstyp\",\"differentialDiagnoses\":[\"Migrän utan aura (G43.9)\",\"Cervikogen huvudvärk\",\"Subaraknoidalblödning (I60.9)\"],\"redFlags\":[\"Plötslig urakut åskknallshuvudvärk\",\"Feber med nackstyvhet\",\"Fokala neurologiska bortfall\"],\"reasoningSv\":\"Gradvis insättande bilateral tryckande värk med normal neurologi och frånvaro av åskknallsdebut eller autonoma symtom stämmer med spänningshuvudvärk (G44.2).\",\"triageLevel\":\"PRIMÄRVÅRD\"}",
+    "metadata": {
+      "clinicalGroup": "Neurologi",
+      "setting": "Primärvård"
+    },
+    "score": 1,
+    "createdAt": "2026-12-13T18:00:00.000Z"
+  },
+  {
+    "id": "sv_clin_seed_i609_sab",
+    "sha256": "sv_clin_seed_i609_sab_v1",
+    "title": "Misstänkt subaraknoidalblödning / åskknallshuvudvärk (I60.9)",
+    "label": "I60.9",
+    "tags": [
+      "huvudvärk",
+      "åskknall",
+      "sab",
+      "subaraknoidalblödning",
+      "akut",
+      "fotofobi"
+    ],
+    "input": "Fiktiv anteckning: 51-årig man söker efter urakut maximal huvudvärk som slog till inom sekunder under ansträngning på gymmet. Kräkningar och ljusskygghet (fotofobi). Status: Påverkat AT, BT 175/98, HF 94, begynnande nackstelhet.",
+    "output": "{\"primaryIcd10Se\":\"I60.9\",\"diagnosisSv\":\"Misstänkt subaraknoidalblödning (SAB)\",\"differentialDiagnoses\":[\"Intracerebral blödning (I61.9)\",\"Migrän (G43.9)\",\"Bakteriell meningit (G00.9)\"],\"redFlags\":[\"Urakut maxintensiv åskknallshuvudvärk\",\"Sänkt medvetandegrad eller neurologiskt bortfall\",\"Nackstyvhet och kräkningar\"],\"reasoningSv\":\"Urakut insättande åskknallshuvudvärk vid ansträngning med fotofobi och kräkningar kräver omedelbar akut DT hjärna för att utesluta subaraknoidalblödning (I60.9).\",\"triageLevel\":\"AKUT\"}",
+    "metadata": {
+      "clinicalGroup": "Neurologi / Akut",
+      "setting": "Akutmottagning"
+    },
+    "score": 1,
+    "createdAt": "2026-12-13T18:00:00.000Z"
+  },
+  {
+    "id": "sv_clin_seed_j209_bronkit",
+    "sha256": "sv_clin_seed_j209_bronkit_v1",
+    "title": "Akut bronkit med normal saturation & AF (J20.9)",
+    "label": "J20.9",
+    "tags": [
+      "hosta",
+      "bronkit",
+      "luftvägar",
+      "pox",
+      "af",
+      "primärvård"
+    ],
+    "input": "Fiktiv anteckning: 35-årig tidigare frisk kvinna med besvärlig hosta och slem sedan 6 dagar efter förkylning. Temp 37.5, AT gott, AF 15/min, HF 76, POX 98% på rumsluft. Pulm: enstaka spridda ronki bilateralt, inga fokala rassel eller dämpning. CRP 16 mg/L.",
+    "output": "{\"primaryIcd10Se\":\"J20.9\",\"diagnosisSv\":\"Akut bronkit, ospecificerad\",\"differentialDiagnoses\":[\"Pneumoni (J18.9)\",\"Övre luftvägsinfektion (J06.9)\",\"Astmaexacerbation (J45.9)\"],\"redFlags\":[\"Tilltagande andnöd eller AF >20/min\",\"Sjunkande POX <94%\",\"Hög kvarstående feber och fokala lungfynd\"],\"reasoningSv\":\"Normal andningsfrekvens (AF 15), full syremättnad (POX 98%), lågt CRP och avsaknad av fokala krepitationer talar för akut bronkit (J20.9) snarare än pneumoni.\",\"triageLevel\":\"PRIMÄRVÅRD\"}",
+    "metadata": {
+      "clinicalGroup": "Luftvägar",
+      "setting": "Primärvård"
+    },
+    "score": 1,
+    "createdAt": "2026-12-13T18:00:00.000Z"
+  },
+  {
+    "id": "sv_clin_seed_j189_pneumoni",
+    "sha256": "sv_clin_seed_j189_pneumoni_v1",
+    "title": "Samhällsförvärvad pneumoni med takypné (J18.9)",
+    "label": "J18.9",
+    "tags": [
+      "pneumoni",
+      "lunginflammation",
+      "feber",
+      "af",
+      "pox",
+      "krepitationer",
+      "crp"
+    ],
+    "input": "Fiktiv anteckning: 64-årig man med snabbt insättande hög feber 39.1, frossa, produktiv hosta och andfåddhet. Status: Påverkat AT, AF 26/min, HF 104, POX 92%. Pulm: dämpning och tydliga fokala krepitationer basalt vänster. CRP 185 mg/L.",
+    "output": "{\"primaryIcd10Se\":\"J18.9\",\"diagnosisSv\":\"Pneumoni (samhällsförvärvad lunginflammation)\",\"differentialDiagnoses\":[\"Akut bronkit (J20.9)\",\"Lungemboli (I26.9)\",\"Sepsis med lungfokus (A41.9)\"],\"redFlags\":[\"Takypné (AF >=25/min) och hypoxi (POX <=92%)\",\"Takykardi / hypotoni\",\"Konfusion\"],\"reasoningSv\":\"Hög feber, takypné (AF 26/min), sänkt syremättnad (POX 92%), högt CRP och fokala krepitationer talar starkt för akut pneumoni (J18.9) som kräver skyndsam/akut handläggning.\",\"triageLevel\":\"AKUT\"}",
+    "metadata": {
+      "clinicalGroup": "Luftvägar / Akut",
+      "setting": "Akutmottagning"
+    },
+    "score": 1,
+    "createdAt": "2026-12-13T18:00:00.000Z"
+  }
+]

@@ -20,6 +20,7 @@ const ASSET_PARAM_KEYS = new Set([
   'examplesFile',
   'datasetPath',
   'datasetFile',
+  'icd10File',
   'targetWorkflowPath',
   'workflowAPath',
   'workflowBPath',

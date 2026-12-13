@@ -1,11 +1,12 @@
 /**
  * Typed Node Registry for `@deepseek-ai/dsh-plugin-node-harness`.
- * Registers all 28 Step-1, Meta-Harness, embedding, decision-cascade, batch, privacy, benchmark, and preview nodes.
+ * Registers all 30 Step-1, Meta-Harness, embedding, decision-cascade, clinical SV, batch, privacy, benchmark, and preview nodes.
  */
 
 import type { NodeDefinition, NodeDefinitionSummary } from './types.ts'
 import { inputDocumentNode } from './nodes/input-document.ts'
 import { textPreprocessorNode } from './nodes/text-preprocessor.ts'
+import { clinicalSvBridgeNode } from './nodes/clinical-sv-bridge.ts'
 import { tfidfRetrieverNode } from './nodes/tfidf-retriever.ts'
 import { embeddingRetrieverNode } from './nodes/embedding-retriever.ts'
 import { promptBuilderNode } from './nodes/prompt-builder.ts'
@@ -19,6 +20,7 @@ import { llmModelRunnerNode } from './nodes/llm-runner.ts'
 import { selfRepairLlmNode } from './nodes/self-repair-llm.ts'
 import { formatSourceGateNode } from './nodes/format-gate.ts'
 import { schemaLandingGateNode } from './nodes/schema-landing-gate.ts'
+import { icd10SeValidatorNode } from './nodes/icd10-se-validator.ts'
 import { hallucinationGateNode } from './nodes/hallucination-gate.ts'
 import { piiRedactorNode } from './nodes/pii-redactor.ts'
 import { humanReviewGateNode } from './nodes/human-review-gate.ts'
@@ -89,13 +91,14 @@ export class NodeRegistry {
 }
 
 /**
- * Create a registry pre-populated with all 26 Step-1, Meta-Harness, embedding, decision-cascade, benchmark, and preview nodes.
+ * Create a registry pre-populated with all 30 Step-1, Meta-Harness, embedding, decision-cascade, clinical SV, benchmark, and preview nodes.
  * @returns complete default node registry.
  */
 export function createDefaultNodeRegistry(): NodeRegistry {
   const registry = new NodeRegistry()
   registry.register(inputDocumentNode)
   registry.register(textPreprocessorNode)
+  registry.register(clinicalSvBridgeNode)
   registry.register(tfidfRetrieverNode)
   registry.register(embeddingRetrieverNode)
   registry.register(promptBuilderNode)
@@ -109,6 +112,7 @@ export function createDefaultNodeRegistry(): NodeRegistry {
   registry.register(selfRepairLlmNode)
   registry.register(formatSourceGateNode)
   registry.register(schemaLandingGateNode)
+  registry.register(icd10SeValidatorNode)
   registry.register(hallucinationGateNode)
   registry.register(piiRedactorNode)
   registry.register(humanReviewGateNode)

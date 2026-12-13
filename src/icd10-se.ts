@@ -1,0 +1,287 @@
+/**
+ * Swedish Socialstyrelsen `ICD-10-SE` primary-care and acute-medicine subset
+ * registry (~84 codes) with deterministic validation, 3-character prefix sibling
+ * lookup, and US `ICD-10-CM` -> Swedish `ICD-10-SE` divergence resolution.
+ */
+
+export interface Icd10SeEntry {
+  readonly code: string
+  readonly nameSv: string
+  readonly chapter: string
+  readonly category3: string
+  readonly clinicalGroup: string
+}
+
+export interface Icd10SeLookupResult {
+  readonly valid: boolean
+  readonly normalizedCode: string
+  readonly entry?: Icd10SeEntry
+  readonly looksLikeUsIcd10Cm: boolean
+  readonly category3Prefix: string
+  readonly siblingCandidates: readonly Icd10SeEntry[]
+  readonly suggestions: readonly string[]
+}
+
+/** Curated ~84 Swedish Socialstyrelsen ICD-10-SE 3- and 4-character codes for primary & acute care. */
+export const ICD10_SE_SUBSET: readonly Icd10SeEntry[] = [
+  // Kap I (A/B) Infektionssjukdomar
+  { code: 'A09.9', nameSv: 'Gastroenterit och kolit av ospecificerad orsak', chapter: 'I', category3: 'A09', clinicalGroup: 'Infektion' },
+  { code: 'A41.9', nameSv: 'Sepsis, ospecificerad', chapter: 'I', category3: 'A41', clinicalGroup: 'Infektion / Akut' },
+  { code: 'A46.9', nameSv: 'Erysipelas (rosfeber), ospecificerad', chapter: 'I', category3: 'A46', clinicalGroup: 'Infektion / Hud' },
+  { code: 'B02.9', nameSv: 'Herpes zoster (bältros) utan komplikation', chapter: 'I', category3: 'B02', clinicalGroup: 'Infektion' },
+  { code: 'B34.9', nameSv: 'Virusinfektion, ospecificerad', chapter: 'I', category3: 'B34', clinicalGroup: 'Infektion' },
+
+  // Kap IV (E) Endokrina sjukdomar och nutritionsrubbningar
+  { code: 'E03.9', nameSv: 'Hypotyreos, ospecificerad', chapter: 'IV', category3: 'E03', clinicalGroup: 'Endokrinologi' },
+  { code: 'E05.9', nameSv: 'Hypertyreos (tyreotoxikos), ospecificerad', chapter: 'IV', category3: 'E05', clinicalGroup: 'Endokrinologi' },
+  { code: 'E10.1', nameSv: 'Typ 1-diabetes med ketoacidos', chapter: 'IV', category3: 'E10', clinicalGroup: 'Endokrinologi / Akut' },
+  { code: 'E10.9', nameSv: 'Typ 1-diabetes utan komplikation', chapter: 'IV', category3: 'E10', clinicalGroup: 'Endokrinologi' },
+  { code: 'E11.1', nameSv: 'Typ 2-diabetes med ketoacidos', chapter: 'IV', category3: 'E11', clinicalGroup: 'Endokrinologi / Akut' },
+  { code: 'E11.9', nameSv: 'Typ 2-diabetes utan komplikation', chapter: 'IV', category3: 'E11', clinicalGroup: 'Endokrinologi / Primärvård' },
+  { code: 'E16.2', nameSv: 'Hypoglykemi, ospecificerad', chapter: 'IV', category3: 'E16', clinicalGroup: 'Endokrinologi / Akut' },
+  { code: 'E86.9', nameSv: 'Volymförlust / dehydrering, ospecificerad', chapter: 'IV', category3: 'E86', clinicalGroup: 'Endokrinologi / Vätskebalans' },
+
+  // Kap VI (G) Nervsystemets sjukdomar
+  { code: 'G00.9', nameSv: 'Bakteriell meningit, ospecificerad', chapter: 'VI', category3: 'G00', clinicalGroup: 'Neurologi / Akut' },
+  { code: 'G03.9', nameSv: 'Meningit, ospecificerad', chapter: 'VI', category3: 'G03', clinicalGroup: 'Neurologi / Akut' },
+  { code: 'G40.9', nameSv: 'Epilepsi, ospecificerad', chapter: 'VI', category3: 'G40', clinicalGroup: 'Neurologi' },
+  { code: 'G43.0', nameSv: 'Migrän utan aura (vanlig migrän)', chapter: 'VI', category3: 'G43', clinicalGroup: 'Neurologi / Primärvård' },
+  { code: 'G43.1', nameSv: 'Migrän med aura (klassisk migrän)', chapter: 'VI', category3: 'G43', clinicalGroup: 'Neurologi / Primärvård' },
+  { code: 'G43.8', nameSv: 'Annan specificerad migrän', chapter: 'VI', category3: 'G43', clinicalGroup: 'Neurologi' },
+  { code: 'G43.9', nameSv: 'Migrän, ospecificerad', chapter: 'VI', category3: 'G43', clinicalGroup: 'Neurologi / Primärvård' },
+  { code: 'G44.0', nameSv: 'Klusterhuvudvärkssyndrom (Hortons huvudvärk)', chapter: 'VI', category3: 'G44', clinicalGroup: 'Neurologi' },
+  { code: 'G44.1', nameSv: 'Vaskulär huvudvärk som ej klassificeras annorstädes', chapter: 'VI', category3: 'G44', clinicalGroup: 'Neurologi' },
+  { code: 'G44.2', nameSv: 'Huvudvärk av spänningstyp', chapter: 'VI', category3: 'G44', clinicalGroup: 'Neurologi / Primärvård' },
+  { code: 'G45.9', nameSv: 'Transitorisk ischemisk attack (TIA), ospecificerad', chapter: 'VI', category3: 'G45', clinicalGroup: 'Neurologi / Akut' },
+  { code: 'G51.0', nameSv: 'Bells pares (perifer facialispares)', chapter: 'VI', category3: 'G51', clinicalGroup: 'Neurologi / Primärvård' },
+
+  // Kap IX (I) Cirkulationsorganens sjukdomar
+  { code: 'I10.9', nameSv: 'Essentiell (primär) hypertoni', chapter: 'IX', category3: 'I10', clinicalGroup: 'Kardiologi / Primärvård' },
+  { code: 'I20.0', nameSv: 'Instabil angina pectoris', chapter: 'IX', category3: 'I20', clinicalGroup: 'Kardiologi / Akut' },
+  { code: 'I20.9', nameSv: 'Angina pectoris, ospecificerad', chapter: 'IX', category3: 'I20', clinicalGroup: 'Kardiologi' },
+  { code: 'I21.0', nameSv: 'Akut transmural framväggsinfarkt i myokardiet', chapter: 'IX', category3: 'I21', clinicalGroup: 'Kardiologi / Akut' },
+  { code: 'I21.1', nameSv: 'Akut transmural bakväggsinfarkt (diafragmal)', chapter: 'IX', category3: 'I21', clinicalGroup: 'Kardiologi / Akut' },
+  { code: 'I21.9', nameSv: 'Akut hjärtinfarkt, ospecificerad', chapter: 'IX', category3: 'I21', clinicalGroup: 'Kardiologi / Akut' },
+  { code: 'I26.0', nameSv: 'Lungemboli med omnämnande av akut cor pulmonale', chapter: 'IX', category3: 'I26', clinicalGroup: 'Kardiologi / Akut' },
+  { code: 'I26.9', nameSv: 'Lungemboli utan omnämnande av akut cor pulmonale', chapter: 'IX', category3: 'I26', clinicalGroup: 'Kardiologi / Akut' },
+  { code: 'I48.0', nameSv: 'Paroxysmalt förmaksflimmer', chapter: 'IX', category3: 'I48', clinicalGroup: 'Kardiologi' },
+  { code: 'I48.1', nameSv: 'Persisterande förmaksflimmer', chapter: 'IX', category3: 'I48', clinicalGroup: 'Kardiologi' },
+  { code: 'I48.2', nameSv: 'Kroniskt förmaksflimmer', chapter: 'IX', category3: 'I48', clinicalGroup: 'Kardiologi' },
+  { code: 'I48.9', nameSv: 'Förmaksflimmer och förmaksfladder, ospecificerat', chapter: 'IX', category3: 'I48', clinicalGroup: 'Kardiologi' },
+  { code: 'I50.1', nameSv: 'Vänsterkammarsvikt (akut lungödem)', chapter: 'IX', category3: 'I50', clinicalGroup: 'Kardiologi / Akut' },
+  { code: 'I50.9', nameSv: 'Hjärtsvikt, ospecificerad', chapter: 'IX', category3: 'I50', clinicalGroup: 'Kardiologi' },
+  { code: 'I60.9', nameSv: 'Subaraknoidalblödning, ospecificerad', chapter: 'IX', category3: 'I60', clinicalGroup: 'Kardiologi / Akutneurologi' },
+  { code: 'I61.9', nameSv: 'Intracerebral blödning, ospecificerad', chapter: 'IX', category3: 'I61', clinicalGroup: 'Kardiologi / Akutneurologi' },
+  { code: 'I63.9', nameSv: 'Cerebral infarkt (ischemisk stroke), ospecificerad', chapter: 'IX', category3: 'I63', clinicalGroup: 'Kardiologi / Akutneurologi' },
+  { code: 'I64.9', nameSv: 'Slaganfall (stroke) ej specificerat som blödning eller infarkt', chapter: 'IX', category3: 'I64', clinicalGroup: 'Kardiologi / Akutneurologi' },
+  { code: 'I80.1', nameSv: 'Flebit och tromboflebit i vena femoralis', chapter: 'IX', category3: 'I80', clinicalGroup: 'Kärl / Akut' },
+  { code: 'I80.2', nameSv: 'Flebit och tromboflebit i andra djupa kärl i nedre extremitet (DVT)', chapter: 'IX', category3: 'I80', clinicalGroup: 'Kärl / Akut' },
+  { code: 'I80.3', nameSv: 'Flebit och tromboflebit i nedre extremiteter, ospecificerad', chapter: 'IX', category3: 'I80', clinicalGroup: 'Kärl / Akut' },
+
+  // Kap X (J) Andningsorganens sjukdomar
+  { code: 'J00', nameSv: 'Akut nasofaryngit (vanlig förkylning)', chapter: 'X', category3: 'J00', clinicalGroup: 'Luftvägar / Primärvård' },
+  { code: 'J03.9', nameSv: 'Akut tonsillit, ospecificerad', chapter: 'X', category3: 'J03', clinicalGroup: 'Luftvägar / Primärvård' },
+  { code: 'J06.9', nameSv: 'Akut övre luftvägsinfektion, ospecificerad', chapter: 'X', category3: 'J06', clinicalGroup: 'Luftvägar / Primärvård' },
+  { code: 'J10.1', nameSv: 'Influensa med andra manifestationer från andningsorganen (identifierat influensavirus)', chapter: 'X', category3: 'J10', clinicalGroup: 'Luftvägar' },
+  { code: 'J15.9', nameSv: 'Bakteriell pneumoni, ospecificerad', chapter: 'X', category3: 'J15', clinicalGroup: 'Luftvägar / Akut' },
+  { code: 'J18.1', nameSv: 'Lobär pneumoni, ospecificerad', chapter: 'X', category3: 'J18', clinicalGroup: 'Luftvägar / Akut' },
+  { code: 'J18.9', nameSv: 'Pneumoni (lunginflammation), ospecificerad', chapter: 'X', category3: 'J18', clinicalGroup: 'Luftvägar / Akut' },
+  { code: 'J20.9', nameSv: 'Akut bronkit, ospecificerad', chapter: 'X', category3: 'J20', clinicalGroup: 'Luftvägar / Primärvård' },
+  { code: 'J21.9', nameSv: 'Akut bronkiolit, ospecificerad', chapter: 'X', category3: 'J21', clinicalGroup: 'Luftvägar' },
+  { code: 'J44.0', nameSv: 'Kronisk obstruktiv lungsjukdom (KOL) med akut nedre luftvägsinfektion', chapter: 'X', category3: 'J44', clinicalGroup: 'Luftvägar / Akut' },
+  { code: 'J44.1', nameSv: 'Kronisk obstruktiv lungsjukdom (KOL) med akut exacerbation, ospecificerad', chapter: 'X', category3: 'J44', clinicalGroup: 'Luftvägar / Akut' },
+  { code: 'J44.9', nameSv: 'Kronisk obstruktiv lungsjukdom (KOL), ospecificerad', chapter: 'X', category3: 'J44', clinicalGroup: 'Luftvägar / Primärvård' },
+  { code: 'J45.0', nameSv: 'Huvudsakligen allergisk astma', chapter: 'X', category3: 'J45', clinicalGroup: 'Luftvägar / Primärvård' },
+  { code: 'J45.9', nameSv: 'Astma, ospecificerad', chapter: 'X', category3: 'J45', clinicalGroup: 'Luftvägar / Primärvård' },
+  { code: 'J46.9', nameSv: 'Status asthmaticus (svårt akut astmaanfall)', chapter: 'X', category3: 'J46', clinicalGroup: 'Luftvägar / Akut' },
+  { code: 'J93.9', nameSv: 'Pneumothorax, ospecificerad', chapter: 'X', category3: 'J93', clinicalGroup: 'Luftvägar / Akut' },
+
+  // Kap XI (K) Matsmältningsorganens sjukdomar
+  { code: 'K21.9', nameSv: 'Gastroesofageal refluxsjukdom utan esofagit', chapter: 'XI', category3: 'K21', clinicalGroup: 'Gastro / Primärvård' },
+  { code: 'K25.9', nameSv: 'Magsår (ulcus ventriculi), ospecificerat utan blödning eller perforation', chapter: 'XI', category3: 'K25', clinicalGroup: 'Gastro' },
+  { code: 'K29.7', nameSv: 'Gastrit, ospecificerad', chapter: 'XI', category3: 'K29', clinicalGroup: 'Gastro / Primärvård' },
+  { code: 'K35.2', nameSv: 'Akut appendicit med generell peritonit', chapter: 'XI', category3: 'K35', clinicalGroup: 'Kirurgi / Akut' },
+  { code: 'K35.3', nameSv: 'Akut appendicit med lokaliserad peritonit', chapter: 'XI', category3: 'K35', clinicalGroup: 'Kirurgi / Akut' },
+  { code: 'K35.8', nameSv: 'Akut appendicit, annan eller ospecificerad', chapter: 'XI', category3: 'K35', clinicalGroup: 'Kirurgi / Akut' },
+  { code: 'K52.9', nameSv: 'Icke-infektiös gastroenterit och kolit, ospecificerad', chapter: 'XI', category3: 'K52', clinicalGroup: 'Gastro' },
+  { code: 'K57.3', nameSv: 'Divertikelsjukdom på tjocktarmen utan perforation eller abscess', chapter: 'XI', category3: 'K57', clinicalGroup: 'Kirurgi / Gastro' },
+  { code: 'K59.0', nameSv: 'Förstoppning (obstipation)', chapter: 'XI', category3: 'K59', clinicalGroup: 'Gastro / Primärvård' },
+  { code: 'K80.2', nameSv: 'Gallblåsesten utan kolecystit', chapter: 'XI', category3: 'K80', clinicalGroup: 'Kirurgi' },
+  { code: 'K81.0', nameSv: 'Akut kolecystit', chapter: 'XI', category3: 'K81', clinicalGroup: 'Kirurgi / Akut' },
+  { code: 'K85.9', nameSv: 'Akut pankreatit, ospecificerad', chapter: 'XI', category3: 'K85', clinicalGroup: 'Kirurgi / Akut' },
+
+  // Kap XIII (M) Muskuloskeletala systemets och bindvävens sjukdomar
+  { code: 'M10.9', nameSv: 'Gikt, ospecificerad', chapter: 'XIII', category3: 'M10', clinicalGroup: 'Reumatologi / Primärvård' },
+  { code: 'M25.5', nameSv: 'Ledvärk (artralgi)', chapter: 'XIII', category3: 'M25', clinicalGroup: 'Muskuloskeletalt / Primärvård' },
+  { code: 'M31.5', nameSv: 'Jättecellsarterit med polymyalgia rheumatica', chapter: 'XIII', category3: 'M31', clinicalGroup: 'Reumatologi / Akut' },
+  { code: 'M31.6', nameSv: 'Annan jättecellsarterit (temporalisarterit)', chapter: 'XIII', category3: 'M31', clinicalGroup: 'Reumatologi / Akut' },
+  { code: 'M35.3', nameSv: 'Polymyalgia rheumatica', chapter: 'XIII', category3: 'M35', clinicalGroup: 'Reumatologi / Primärvård' },
+  { code: 'M54.4', nameSv: 'Lumbago med ischias', chapter: 'XIII', category3: 'M54', clinicalGroup: 'Muskuloskeletalt / Primärvård' },
+  { code: 'M54.5', nameSv: 'Ländryggssmärta (lumbago)', chapter: 'XIII', category3: 'M54', clinicalGroup: 'Muskuloskeletalt / Primärvård' },
+  { code: 'M79.1', nameSv: 'Myalgi (muskelvärk)', chapter: 'XIII', category3: 'M79', clinicalGroup: 'Muskuloskeletalt' },
+
+  // Kap XIV (N) Urin- och könsorganens sjukdomar
+  { code: 'N10.0', nameSv: 'Akut tubulointerstitiell nefrit (pyelonefrit), specificerad', chapter: 'XIV', category3: 'N10', clinicalGroup: 'Urologi / Akut' },
+  { code: 'N10.9', nameSv: 'Akut tubulointerstitiell nefrit (akut pyelonefrit), ospecificerad', chapter: 'XIV', category3: 'N10', clinicalGroup: 'Urologi / Akut' },
+  { code: 'N12.9', nameSv: 'Tubulointerstitiell nefrit ej angiven som akut eller kronisk', chapter: 'XIV', category3: 'N12', clinicalGroup: 'Urologi' },
+  { code: 'N17.9', nameSv: 'Akut njursvikt, ospecificerad', chapter: 'XIV', category3: 'N17', clinicalGroup: 'Nefrologi / Akut' },
+  { code: 'N20.0', nameSv: 'Njursten', chapter: 'XIV', category3: 'N20', clinicalGroup: 'Urologi' },
+  { code: 'N23.9', nameSv: 'Ospecificerad njurkolik (njurstenssmärta)', chapter: 'XIV', category3: 'N23', clinicalGroup: 'Urologi / Akut' },
+  { code: 'N30.0', nameSv: 'Akut cystit (nedre urinvägsinfektion)', chapter: 'XIV', category3: 'N30', clinicalGroup: 'Urologi / Primärvård' },
+  { code: 'N30.9', nameSv: 'Cystit, ospecificerad', chapter: 'XIV', category3: 'N30', clinicalGroup: 'Urologi / Primärvård' },
+  { code: 'N39.0', nameSv: 'Urinvägsinfektion utan angiven lokalisation', chapter: 'XIV', category3: 'N39', clinicalGroup: 'Urologi / Primärvård' },
+
+  // Kap XVIII (R) Symtom, sjukdomstecken och onormala kliniska fynd + Kap XIX (T) Akut anafylaxi
+  { code: 'R05.9', nameSv: 'Hosta', chapter: 'XVIII', category3: 'R05', clinicalGroup: 'Symtom / Primärvård' },
+  { code: 'R06.0', nameSv: 'Dyspné (andfåddhet)', chapter: 'XVIII', category3: 'R06', clinicalGroup: 'Symtom / Akut' },
+  { code: 'R07.3', nameSv: 'Annan bröstsmärta', chapter: 'XVIII', category3: 'R07', clinicalGroup: 'Symtom / Akut' },
+  { code: 'R07.4', nameSv: 'Bröstsmärta, ospecificerad', chapter: 'XVIII', category3: 'R07', clinicalGroup: 'Symtom / Akut' },
+  { code: 'R07.8', nameSv: 'Annan smärta i bröstkorg (muskuloskeletal bröstsmärta)', chapter: 'XVIII', category3: 'R07', clinicalGroup: 'Symtom' },
+  { code: 'R10.1', nameSv: 'Smärta lokaliserad till övre delen av buken', chapter: 'XVIII', category3: 'R10', clinicalGroup: 'Symtom / Gastro' },
+  { code: 'R10.3', nameSv: 'Smärta lokaliserad till annan del av nedre buken', chapter: 'XVIII', category3: 'R10', clinicalGroup: 'Symtom / Akut' },
+  { code: 'R10.4', nameSv: 'Annan och ospecificerad buksmärta', chapter: 'XVIII', category3: 'R10', clinicalGroup: 'Symtom' },
+  { code: 'R42.9', nameSv: 'Yrsel och svindel, ospecificerad', chapter: 'XVIII', category3: 'R42', clinicalGroup: 'Symtom / Primärvård' },
+  { code: 'R50.9', nameSv: 'Feber, ospecificerad', chapter: 'XVIII', category3: 'R50', clinicalGroup: 'Symtom' },
+  { code: 'R51.9', nameSv: 'Huvudvärk', chapter: 'XVIII', category3: 'R51', clinicalGroup: 'Symtom / Primärvård' },
+  { code: 'R55.9', nameSv: 'Synkope och kollaps (svimning)', chapter: 'XVIII', category3: 'R55', clinicalGroup: 'Symtom / Akut' },
+  { code: 'T78.2', nameSv: 'Anafylaktisk chock, ospecificerad', chapter: 'XIX', category3: 'T78', clinicalGroup: 'Akutmedicin' },
+]
+
+/** US `ICD-10-CM` prefixes whose Swedish `ICD-10-SE` equivalents live in another 3-char category. */
+const US_TO_SE_CROSS_HINTS: Readonly<Record<string, readonly string[]>> = {
+  I82: ['I80.2', 'I80.1', 'I80.3'],
+  R07: ['R07.4', 'R07.3', 'R07.8'],
+  K35: ['K35.8', 'K35.3', 'K35.2'],
+  N10: ['N10.9', 'N10.0'],
+}
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+/** Normalize raw ICD code input (uppercase trimmed, collapsing whitespace). */
+export function normalizeIcd10Code(rawCode: string): string {
+  return rawCode.trim().toUpperCase().replace(/\s+/gu, '')
+}
+
+/** Detect US `ICD-10-CM` codes (>= 2 chars after dot, e.g. `G43.909`, `I48.91`, `I82.401`). */
+export function looksLikeUsIcd10CmCode(normalizedCode: string): boolean {
+  return /^[A-Z]\d{2}\.[0-9A-Z]{2,}$/u.test(normalizedCode)
+}
+
+/** Serialize `.dsh-data/icd10_se_subset.json` with Socialstyrelsen metadata header. */
+export function formatIcd10SeSubsetJson(): string {
+  return `${JSON.stringify({
+    schemaVersion: 1,
+    standard: 'ICD-10-SE',
+    authority: 'Socialstyrelsen',
+    updatedAt: '2026-12-13',
+    description: 'Förenklat svenskt ICD-10-SE basregister (~100 koder för primärvård och akutmedicin) för deterministisk kodvalidering i dsh-plugin-node-harness.',
+    entries: ICD10_SE_SUBSET,
+  }, null, 2)}\n`
+}
+
+/** Parse custom `.dsh-data/icd10_se_subset.json` content (object `{ entries }` or bare array). */
+export function parseIcd10SeRegistryJson(raw: string): readonly Icd10SeEntry[] {
+  const parsed: unknown = JSON.parse(raw)
+  const list = Array.isArray(parsed)
+    ? parsed
+    : isPlainRecord(parsed) && Array.isArray(parsed.entries)
+      ? parsed.entries
+      : undefined
+  if (list === undefined) {
+    throw new Error('ICD-10-SE registry JSON must be an array or an object with an "entries" array.')
+  }
+  const entries: Icd10SeEntry[] = []
+  for (const item of list) {
+    if (!isPlainRecord(item)) continue
+    const code = typeof item.code === 'string' ? normalizeIcd10Code(item.code) : ''
+    const nameSv = typeof item.nameSv === 'string' ? item.nameSv.trim() : ''
+    if (code.length < 3 || nameSv.length === 0) continue
+    entries.push({
+      code,
+      nameSv,
+      chapter: typeof item.chapter === 'string' ? item.chapter : '',
+      category3: typeof item.category3 === 'string' && item.category3.length >= 3 ? item.category3.toUpperCase() : code.slice(0, 3),
+      clinicalGroup: typeof item.clinicalGroup === 'string' ? item.clinicalGroup : 'Klinik',
+    })
+  }
+  return entries.length > 0 ? entries : ICD10_SE_SUBSET
+}
+
+/**
+ * Validate `rawCode` against the Swedish `ICD-10-SE` subset and resolve valid
+ * Swedish sibling codes under the same 3-character prefix (plus US `ICD-10-CM`
+ * cross-chapter mappings such as `I82.401` -> `I80.2`).
+ * @param rawCode - Candidate ICD code produced by a model.
+ * @param entries - Optional custom registry list (defaults to `ICD10_SE_SUBSET`).
+ * @returns Structured lookup verdict with sibling candidates and suggestion strings.
+ */
+export function lookupIcd10Se(
+  rawCode: string,
+  entries: readonly Icd10SeEntry[] = ICD10_SE_SUBSET,
+): Icd10SeLookupResult {
+  const normalizedCode = normalizeIcd10Code(rawCode)
+  const category3Prefix = normalizedCode.slice(0, 3)
+  const usLike = looksLikeUsIcd10CmCode(normalizedCode)
+
+  const exact = entries.find(entry => entry.code.toUpperCase() === normalizedCode)
+  const samePrefix = entries.filter(entry => entry.category3.toUpperCase() === category3Prefix)
+
+  // Resolve cross-chapter US ICD-10-CM traps (e.g. I82.401 DVT leg -> Swedish I80.2).
+  const crossHintCodes = US_TO_SE_CROSS_HINTS[category3Prefix] ?? []
+  const crossEntries = crossHintCodes
+    .map(code => entries.find(entry => entry.code.toUpperCase() === code))
+    .filter((entry): entry is Icd10SeEntry => entry !== undefined)
+
+  const seenCodes = new Set<string>()
+  const siblingCandidates: Icd10SeEntry[] = []
+  for (const candidate of [...samePrefix, ...crossEntries]) {
+    if (seenCodes.has(candidate.code)) continue
+    seenCodes.add(candidate.code)
+    siblingCandidates.push(candidate)
+  }
+
+  if (exact !== undefined) {
+    return {
+      valid: true,
+      normalizedCode,
+      entry: exact,
+      looksLikeUsIcd10Cm: false,
+      category3Prefix,
+      siblingCandidates,
+      suggestions: siblingCandidates.map(s => `${s.code} — ${s.nameSv}`),
+    }
+  }
+
+  // Put most likely cross-chapter Swedish equivalent first when US prefix diverges (e.g. I82.401 -> I80.2).
+  const orderedSuggestions = crossEntries.length > 0 && samePrefix.length === 0
+    ? siblingCandidates
+    : [...samePrefix, ...crossEntries.filter(c => !samePrefix.some(s => s.code === c.code))]
+
+  return {
+    valid: false,
+    normalizedCode,
+    looksLikeUsIcd10Cm: usLike,
+    category3Prefix,
+    siblingCandidates,
+    suggestions: orderedSuggestions.map(s => `${s.code} — ${s.nameSv}`),
+  }
+}
+
+/** Load `.dsh-data/icd10_se_subset.json` from workspace when present, otherwise use built-in subset. */
+export async function loadIcd10SeRegistry(
+  readWorkspaceFile: (relativePath: string) => Promise<{ readonly content: string }>,
+  relativePath = '.dsh-data/icd10_se_subset.json',
+): Promise<{ readonly entries: readonly Icd10SeEntry[]; readonly source: string }> {
+  const trimmed = relativePath.trim()
+  if (trimmed.length > 0) {
+    try {
+      const file = await readWorkspaceFile(trimmed)
+      return { entries: parseIcd10SeRegistryJson(file.content), source: trimmed }
+    } catch {
+      // Fall back to built-in Socialstyrelsen subset when workspace file is missing.
+    }
+  }
+  return { entries: ICD10_SE_SUBSET, source: 'builtin:icd10_se_subset' }
+}

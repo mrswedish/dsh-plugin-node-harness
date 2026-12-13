@@ -1266,9 +1266,346 @@ export const DOC_CLASSIFY_HYBRID_CASCADE: WorkflowDocument = {
   ],
 }
 
+const CLINICAL_JSON_SCHEMA = JSON.stringify({
+  required: ['primaryIcd10Se', 'diagnosisSv', 'differentialDiagnoses', 'redFlags', 'reasoningSv', 'triageLevel'],
+  properties: {
+    primaryIcd10Se: { type: 'string', minLength: 3 },
+    diagnosisSv: { type: 'string', minLength: 3 },
+    differentialDiagnoses: { type: 'array', minItems: 2 },
+    redFlags: { type: 'array', minItems: 1 },
+    reasoningSv: { type: 'string', minLength: 10 },
+    triageLevel: { type: 'string', enum: ['AKUT', 'SKYNDSAMT', 'PRIMÄRVÅRD'] },
+  },
+}, null, 2)
+
+/**
+ * Interactive A/B comparison workflow contrasting MedGemma 2 vs Gemma 4 on
+ * fictitious Swedish clinical journal vignettes with ICD-10-SE gates and scorecard.
+ */
+export const MEDGEMMA2_VS_GEMMA4_AB: WorkflowDocument = {
+  schemaVersion: 1,
+  id: 'medgemma2-vs-gemma4-ab',
+  manifest: {
+    name: 'Klinisk A/B: MedGemma 2 vs. Gemma 4 (Svensk Diagnossättning)',
+    version: '1.0.0',
+    description: 'Jämför MedGemma 2 och Gemma 4 parallellt på fiktiva svenska journalvignetter. Båda grenarna kör samma prompt och kontrolleras deterministiskt mot ICD-10-SE-registret och svensk klinisk säkerhetsgate innan resultaten sammanställs i A/B-tabellen.',
+    author: 'DeepSeek Harness Team',
+    updatedAt: '2026-12-13T18:30:00.000Z',
+    targetModel: {
+      optimizedForModel: 'medgemma2 vs gemma4 (Ollama)',
+      compatibleFamilies: ['medgemma2', 'gemma4', 'deepseek-chat'],
+      optimizationNotes: 'Peka "Gren A: MedGemma 2" -> Model override till ditt exakta lokala modellnamn (t.ex. ollama/alibayram/medgemma:27b eller ollama/medgemma2) och "Gren B: Gemma 4" till t.ex. ollama/gemma4:12b-mlx. På en Mac med begränsat VRAM kan Ollama automatiskt växla modell sekventiellt; båda svaren sparas i Trace Inspector och jämförs i Eval: A/B-jämförare.',
+    },
+  },
+  nodes: [
+    {
+      id: 'input_clin_ab',
+      type: 'input.document',
+      label: 'Klinisk journalvignett (Fiktiv SV)',
+      position: { x: 20, y: 200 },
+      params: {
+        sourceMode: 'inline',
+        filePath: '',
+        text: 'Fiktiv journalvignett (Akutmottagning): 68-årig tidigare väsentligen frisk kvinna inkommer med feber och hosta sedan 3 dygn, försämrad senaste timmarna med andfåddhet. Status: Påverkat AT, blek. AF 28/min, HF 108, temp 39.2, BT 110/70, POX 91% på rumsluft. Pulm: fokala krepitationer hö bas. Cor: regelbunden rytm utan blåsljud. CRP 210 mg/L.',
+      },
+    },
+    {
+      id: 'prompt_clin_ab',
+      type: 'context.prompt_builder',
+      label: 'Prompt: Svensk Klinisk Diagnos (JSON)',
+      position: { x: 390, y: 200 },
+      params: {
+        systemPrompt: 'Du är en svensk klinisk beslutsstödsmodell för utbildning på fiktiva journalvignetter. Svara ENDAST med giltig JSON på svenska enligt exakt schema.',
+        userTemplate: 'Analysera följande fiktiva svenska journalvignett och svara ENDAST med ett JSON-objekt med nycklarna:\n- "primaryIcd10Se": giltig svensk Socialstyrelsen ICD-10-SE-kod (t.ex. "J18.9", EJ amerikanska koder som "J18.90")\n- "diagnosisSv": svensk diagnosbenämning\n- "differentialDiagnoses": array med minst 2 rimliga svenska differentialdiagnoser\n- "redFlags": array med minst 1 konkret varningssignal/akuttecken i eller för fallet\n- "reasoningSv": koncist kliniskt resonemang på svenska (2–4 meningar)\n- "triageLevel": en av "AKUT", "SKYNDSAMT" eller "PRIMÄRVÅRD"\n\nJournalvignett:\n{{source}}',
+        guidelines: 'Strikt svenskt ICD-10-SE och svensk klinisk prosa i diagnosisSv och reasoningSv.',
+        requiredSections: 'primaryIcd10Se\ndiagnosisSv\ndifferentialDiagnoses\nredFlags\nreasoningSv\ntriageLevel',
+        outputFormat: 'json',
+      },
+    },
+    {
+      id: 'llm_medgemma2',
+      type: 'llm.model_runner',
+      label: 'Gren A: MedGemma 2',
+      position: { x: 780, y: 10 },
+      params: {
+        modelOverride: 'ollama/medgemma2',
+        temperature: 0.1,
+        maxTokens: 1536,
+        reasoningEffort: 'inherit',
+        stopSequences: '',
+        systemOverride: '',
+        firstTokenTimeoutSec: 120,
+      },
+    },
+    {
+      id: 'llm_gemma4',
+      type: 'llm.model_runner',
+      label: 'Gren B: Gemma 4',
+      position: { x: 780, y: 390 },
+      params: {
+        modelOverride: 'ollama/gemma4',
+        temperature: 0.1,
+        maxTokens: 1536,
+        reasoningEffort: 'inherit',
+        stopSequences: '',
+        systemOverride: '',
+        firstTokenTimeoutSec: 120,
+      },
+    },
+    {
+      id: 'gate_medgemma2',
+      type: 'gate.icd10_se_validator',
+      label: 'Gate A: ICD-10-SE (MedGemma 2)',
+      position: { x: 1170, y: 10 },
+      params: {
+        icd10File: '.dsh-data/icd10_se_subset.json',
+        minDifferentials: 2,
+        minRedFlags: 1,
+        enforceSwedishLanguage: true,
+        failureMode: 'fail',
+      },
+    },
+    {
+      id: 'gate_gemma4',
+      type: 'gate.icd10_se_validator',
+      label: 'Gate B: ICD-10-SE (Gemma 4)',
+      position: { x: 1170, y: 390 },
+      params: {
+        icd10File: '.dsh-data/icd10_se_subset.json',
+        minDifferentials: 2,
+        minRedFlags: 1,
+        enforceSwedishLanguage: true,
+        failureMode: 'fail',
+      },
+    },
+    {
+      id: 'ab_clin_compare',
+      type: 'flow.ab_compare',
+      label: 'A/B Klinisk Jämförare',
+      position: { x: 1570, y: 200 },
+      params: {
+        labelA: 'MedGemma 2',
+        labelB: 'Gemma 4',
+        expectedTerms: 'J18.9, AKUT, pneumoni, andningsfrekvens',
+      },
+    },
+    {
+      id: 'clin_ab_viewer',
+      type: 'output.rich_viewer',
+      label: 'Klinisk A/B-Tabell (MedGemma 2 vs Gemma 4)',
+      position: { x: 1960, y: 180 },
+      width: 480,
+      params: {
+        renderMode: 'markdown',
+        caption: 'MedGemma 2 vs. Gemma 4 — Svensk Diagnossättning',
+      },
+    },
+  ],
+  edges: [
+    { id: 'mg_ab_1', source: 'input_clin_ab', sourceHandle: 'document', target: 'prompt_clin_ab', targetHandle: 'document' },
+    { id: 'mg_ab_2', source: 'prompt_clin_ab', sourceHandle: 'prompt', target: 'llm_medgemma2', targetHandle: 'prompt' },
+    { id: 'mg_ab_3', source: 'prompt_clin_ab', sourceHandle: 'prompt', target: 'llm_gemma4', targetHandle: 'prompt' },
+    { id: 'mg_ab_4', source: 'llm_medgemma2', sourceHandle: 'response', target: 'gate_medgemma2', targetHandle: 'content' },
+    { id: 'mg_ab_5', source: 'llm_gemma4', sourceHandle: 'response', target: 'gate_gemma4', targetHandle: 'content' },
+    { id: 'mg_ab_6', source: 'llm_medgemma2', sourceHandle: 'response', target: 'ab_clin_compare', targetHandle: 'variant_a' },
+    { id: 'mg_ab_7', source: 'llm_gemma4', sourceHandle: 'response', target: 'ab_clin_compare', targetHandle: 'variant_b' },
+    { id: 'mg_ab_8', source: 'gate_medgemma2', sourceHandle: 'report', target: 'ab_clin_compare', targetHandle: 'report_a' },
+    { id: 'mg_ab_9', source: 'gate_gemma4', sourceHandle: 'report', target: 'ab_clin_compare', targetHandle: 'report_b' },
+    { id: 'mg_ab_10', source: 'ab_clin_compare', sourceHandle: 'summary', target: 'clin_ab_viewer', targetHandle: 'content' },
+  ],
+}
+
+/**
+ * Full Swedish Clinical Meta-Harness Pipeline uplifting English-trained medical
+ * models (e.g. MedGemma 2) via zero-token SV terminology bridge, contrastive
+ * ICD-10-SE retrieval, JSON landing, ICD-10-SE safety gate + guided self-repair,
+ * grounding check, and final result delivery.
+ */
+export const MEDGEMMA2_SV_HARNESS: WorkflowDocument = {
+  schemaVersion: 1,
+  id: 'medgemma2-sv-harness',
+  manifest: {
+    name: 'Meta-Harness: Svensk Klinisk Diagnoskedja (MedGemma 2 Uplift)',
+    version: '1.0.0',
+    description: 'Komplett svensk Meta-Harness-kedja för fiktiva journalvignetter: SV terminologibrygga (AF/HF/AT/SI-enheter) -> kontrastiv TF-IDF på ICD-10-SE-exempel -> LLM (tillåter engelskt internt tänkande, kräver svensk JSON) -> Schema Landing -> ICD-10-SE-gate med riktad Self-Repair vid US-kod/språkfel -> Källtrohetskoll -> Utdata.',
+    author: 'DeepSeek Harness Team',
+    updatedAt: '2026-12-13T18:30:00.000Z',
+    targetModel: {
+      optimizedForModel: 'medgemma2 (eller aktiv modell)',
+      compatibleFamilies: ['medgemma2', 'gemma4', 'deepseek-chat', 'deepseek-reasoner'],
+      optimizationNotes: 'Optimerat för att lyfta engelsktränade medicinska modeller på svensk text utan finjustering: 1) SV Terminologibryggan förklarar fällor som AF (andningsfrekvens), HF (hjärtfrekvens) och mmol/L vs mg/dL utan att ändra källtexten; 2) Contrastive TF-IDF visar gränsfall som cystit (N30.0) vs pyelonefrit (N10.9); 3) LLM-noden ärver aktiv modell (sätt Model override till ollama/medgemma2 vid behov) och får resonera internt på engelska men måste svara på svenska i JSON; 4) Gate: ICD-10-SE fångar t.ex. amerikanska G43.909/I82.401 och skickar giltiga svenska koder i report.suggestions direkt till LLM: Självlagning.',
+    },
+  },
+  nodes: [
+    {
+      id: 'input_clin',
+      type: 'input.document',
+      label: 'Klinisk journalvignett (Fiktiv SV)',
+      position: { x: 20, y: 180 },
+      params: {
+        sourceMode: 'inline',
+        filePath: '',
+        text: 'Fiktiv journalvignett (Vårdcentral): 28-årig kvinna med recidiverande attacker av halvsidig, pulserande huvudvärk i 12 timmar per episod, åtföljd av fotofobi, fonofobi och lätt illamående. Inga synrubbningar före värken. Status: AT opåverkat, BT 115/72, HF 68, fullständigt normalt neurologstatus inkl. kranialnerver.',
+      },
+    },
+    {
+      id: 'sv_bridge',
+      type: 'transform.clinical_sv_bridge',
+      label: 'SV Terminologibrygga (0 tokens)',
+      position: { x: 380, y: 120 },
+      params: {
+        mode: 'glossary_header',
+        includeReferenceRanges: true,
+        includeEnglishDisambiguation: true,
+        customGlossary: '',
+      },
+    },
+    {
+      id: 'clin_retriever',
+      type: 'context.tfidf_retriever',
+      label: 'Kontrastiv ICD-10-SE Retrieval (0 tokens)',
+      position: { x: 380, y: 450 },
+      params: {
+        mode: 'label_primed_contrastive',
+        examplesFile: '.dsh-examples/sv_clinical_guidelines_seed.json',
+        topK: 2,
+        validLabels: 'J18.9, J20.9, E11.9, E10.9, N10.9, N30.0, G43.9, G44.2, I60.9, K35.8, I80.2, M35.3',
+        pairCount: 3,
+        confirmCount: 3,
+        challengeCount: 3,
+        minScore: 0.01,
+        maxCharsPerExample: 550,
+        inlineExamplesJson: '',
+      },
+    },
+    {
+      id: 'prompt_clin',
+      type: 'context.prompt_builder',
+      label: 'Prompt: Hybrid-tänk + SV JSON',
+      position: { x: 760, y: 180 },
+      params: {
+        systemPrompt: 'Du är en svensk klinisk beslutsstödsassistent för fiktiva utbildningsfall. Du FÅR föra eventuellt internt resonemang/thinking på engelska för maximal medicinsk precision, men ALL synlig JSON-text ("diagnosisSv", "differentialDiagnoses", "redFlags", "reasoningSv") MÅSTE skrivas på korrekt klinisk svenska och använda svensk Socialstyrelsen ICD-10-SE (3- eller 4-ställig kod, ALDRIG amerikansk ICD-10-CM med 5+ tecken). Svara ENDAST med giltig JSON.',
+        userTemplate: 'Utför strukturerad differentialdiagnostisk bedömning utifrån källjournalen, den svenska terminologiordlistan och referensfallen nedan.\n\nObligatoriska JSON-nycklar ({{sections}}):\n- "primaryIcd10Se": exakt svensk ICD-10-SE-kod (t.ex. "J18.9", "E11.9", "N10.9", "I60.9", "G43.9", "K35.8", "I80.2", "M35.3")\n- "diagnosisSv": svensk diagnosbenämning\n- "differentialDiagnoses": array med minst 2 relevanta svenska differentialdiagnoser\n- "redFlags": array med minst 1 konkret varningstecken (t.ex. temporalisarterit/synpåverkan vid PMR, lungemboli vid DVT, sepsis vid pyelonefrit)\n- "reasoningSv": koncist svenskt kliniskt resonemang (2–4 meningar)\n- "triageLevel": "AKUT" | "SKYNDSAMT" | "PRIMÄRVÅRD"\n\nKontrastiva referensexempel (ICD-10-SE):\n{{extra}}\n\nJournalvignett (med svensk klinisk ordlista):\n{{source}}',
+        guidelines: 'Tillåt engelskt internt tänkande men returnera 100% svensk JSON med exakt Socialstyrelsen ICD-10-SE.',
+        requiredSections: 'primaryIcd10Se\ndiagnosisSv\ndifferentialDiagnoses\nredFlags\nreasoningSv\ntriageLevel',
+        outputFormat: 'json',
+      },
+    },
+    {
+      id: 'llm_clin',
+      type: 'llm.model_runner',
+      label: 'LLM: MedGemma 2 / Klinisk modell',
+      position: { x: 1140, y: 180 },
+      params: {
+        modelOverride: '',
+        temperature: 0.1,
+        maxTokens: 2048,
+        reasoningEffort: 'inherit',
+        stopSequences: '',
+        systemOverride: '',
+        firstTokenTimeoutSec: 120,
+      },
+    },
+    {
+      id: 'schema_gate',
+      type: 'gate.schema_landing',
+      label: 'Gate 1: JSON Schema Landing',
+      position: { x: 1510, y: 180 },
+      params: {
+        schemaSpec: CLINICAL_JSON_SCHEMA,
+        extractFromMarkdown: true,
+        repairTrailingCommas: true,
+        stripUnknownFields: false,
+        failureMode: 'warn',
+      },
+    },
+    {
+      id: 'icd_gate',
+      type: 'gate.icd10_se_validator',
+      label: 'Gate 2: ICD-10-SE & Säkerhetskoll',
+      position: { x: 1890, y: 180 },
+      params: {
+        icd10File: '.dsh-data/icd10_se_subset.json',
+        minDifferentials: 2,
+        minRedFlags: 1,
+        enforceSwedishLanguage: true,
+        failureMode: 'fail',
+      },
+    },
+    {
+      id: 'self_repair',
+      type: 'llm.self_repair',
+      label: 'LLM: Självlagning (ICD-10-SE & Svenska)',
+      position: { x: 2270, y: 460 },
+      params: {
+        repairInstruction: 'Korrigera ENDAST de listade felen i den kliniska JSON-utdatan. Välj alltid en giltig svensk ICD-10-SE-kod från de listade förslagen (aldrig amerikanska koder med 5+ tecken), översätt all eventuell engelsk prosa i diagnosisSv/reasoningSv till svenska, och säkerställ minst 2 differentialdiagnoser, icke-tom redFlags samt giltig triageLevel (AKUT/SKYNDSAMT/PRIMÄRVÅRD). Returnera ENDAST komplett giltig JSON.',
+        modelOverride: '',
+        temperature: 0.05,
+        maxTokens: 1536,
+        reasoningEffort: 'inherit',
+        includeSourceDocument: true,
+      },
+    },
+    {
+      id: 'clin_merge',
+      type: 'flow.branch_merge',
+      label: 'Merge: Godkänd / Självlagad JSON',
+      position: { x: 2660, y: 180 },
+      params: {
+        mergeMode: 'first_active',
+        separator: '\n',
+      },
+    },
+    {
+      id: 'hallucination_gate',
+      type: 'gate.hallucination_check',
+      label: 'Gate 3: Källtrohet / Hallucination',
+      position: { x: 3030, y: 180 },
+      params: {
+        minGroundingScore: 0.65,
+        checkNumbersAndDates: true,
+        checkCapitalizedEntities: true,
+        checkQuotedSpans: true,
+        ignoredTerms: 'AKUT, SKYNDSAMT, PRIMÄRVÅRD, ICD, SE, AF, HF, AT, BT, POX, CRP, SR, LPK, EKG, DT, MRT, DVT, SAB, UVI, KOL, PMR, GCA, SI, OBS, EN, EJ',
+        failureMode: 'warn',
+      },
+    },
+    {
+      id: 'output_clin',
+      type: 'output.result_viewer',
+      label: 'Klinisk Bedömning (Validerad SV JSON)',
+      position: { x: 3400, y: 180 },
+      params: {
+        saveToFile: false,
+        outputPath: 'output/sv-clinical-diagnosis.json',
+        includeMetadataHeader: false,
+      },
+    },
+  ],
+  edges: [
+    { id: 'svh_1', source: 'input_clin', sourceHandle: 'document', target: 'sv_bridge', targetHandle: 'document' },
+    { id: 'svh_2', source: 'input_clin', sourceHandle: 'document', target: 'clin_retriever', targetHandle: 'document' },
+    { id: 'svh_3', source: 'sv_bridge', sourceHandle: 'document', target: 'prompt_clin', targetHandle: 'document' },
+    { id: 'svh_4', source: 'clin_retriever', sourceHandle: 'examples', target: 'prompt_clin', targetHandle: 'extraContext' },
+    { id: 'svh_5', source: 'prompt_clin', sourceHandle: 'prompt', target: 'llm_clin', targetHandle: 'prompt' },
+    { id: 'svh_6', source: 'llm_clin', sourceHandle: 'response', target: 'schema_gate', targetHandle: 'content' },
+    { id: 'svh_7', source: 'schema_gate', sourceHandle: 'passText', target: 'icd_gate', targetHandle: 'content' },
+    { id: 'svh_8', source: 'icd_gate', sourceHandle: 'passText', target: 'clin_merge', targetHandle: 'branch_a' },
+    { id: 'svh_9', source: 'icd_gate', sourceHandle: 'fail', target: 'self_repair', targetHandle: 'validation' },
+    { id: 'svh_10', source: 'prompt_clin', sourceHandle: 'prompt', target: 'self_repair', targetHandle: 'originalPrompt' },
+    { id: 'svh_11', source: 'sv_bridge', sourceHandle: 'document', target: 'self_repair', targetHandle: 'source' },
+    { id: 'svh_12', source: 'self_repair', sourceHandle: 'repaired', target: 'clin_merge', targetHandle: 'branch_b' },
+    { id: 'svh_13', source: 'clin_merge', sourceHandle: 'text', target: 'hallucination_gate', targetHandle: 'content' },
+    { id: 'svh_14', source: 'sv_bridge', sourceHandle: 'document', target: 'hallucination_gate', targetHandle: 'source' },
+    { id: 'svh_15', source: 'hallucination_gate', sourceHandle: 'pass', target: 'output_clin', targetHandle: 'content' },
+  ],
+}
+
 /** Ordered list of built-in workflow presets. */
 export const BUILTIN_WORKFLOWS: readonly WorkflowDocument[] = [
   TRANSPARENT_MEETING_SUMMARIZER,
+  MEDGEMMA2_VS_GEMMA4_AB,
+  MEDGEMMA2_SV_HARNESS,
   META_HARNESS_MEETING_PIPELINE,
   EMBEDDING_MODEL_AB_COMPARE,
   LLM_MODEL_AB_COMPARE,

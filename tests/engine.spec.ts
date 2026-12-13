@@ -141,6 +141,8 @@ describe('Node Harness engine, gates, and Meta-Harness trace logging', () => {
       'doc-triage-classifier',
       'embedding-ab-compare',
       'llm-model-ab-compare',
+      'medgemma2-sv-harness',
+      'medgemma2-vs-gemma4-ab',
       'meta-harness-meeting-pipeline',
       'simple-assistant-router',
       'transparent-meeting-summarizer',

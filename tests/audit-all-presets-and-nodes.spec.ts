@@ -1,10 +1,10 @@
 /**
  * Comprehensive verification suite covering:
- * 1. Structural integrity across all 9 built-in workflows, all 28 registered nodes,
+ * 1. Structural integrity across all 11 built-in workflows, all 30 registered nodes,
  *    every port connection, every widget parameter key/select option, and EN/SV i18n parity.
- * 2. End-to-end execution of ALL 9 `BUILTIN_WORKFLOWS` (including both Auto-Accept
+ * 2. End-to-end execution of ALL 11 `BUILTIN_WORKFLOWS` (including both Auto-Accept
  *    and Human-Review paths on `doc-classify-hybrid-cascade`).
- * 3. Direct runtime verification of ALL 28 registered node types in `NodeRegistry`.
+ * 3. Direct runtime verification of ALL 30 registered node types in `NodeRegistry`.
  */
 
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
@@ -40,6 +40,27 @@ function createRealisticMockLlm(): (req: NodeLlmRequest) => Promise<NodeLlmRespo
         '## Öppna frågor',
         '- Vilken lokal modell ska väljas som standard?',
       ].join('\n')
+    } else if (combined.includes('primaryIcd10Se')) {
+      const target = combined.toLowerCase()
+      if (target.includes('krepitationer') || target.includes('pox 91%')) {
+        text = JSON.stringify({
+          primaryIcd10Se: 'J18.9',
+          diagnosisSv: 'Samhällsförvärvad pneumoni',
+          differentialDiagnoses: ['Akut bronkit (J20.9)', 'Lungemboli (I26.9)', 'Sepsis (A41.9)'],
+          redFlags: ['Takypné med förhöjd andningsfrekvens (AF 28/min)', 'Hypoxi POX 91%'],
+          reasoningSv: 'Hög feber, takypné (AF 28/min), hypoxi (POX 91%) och fokala krepitationer med högt CRP talar för akut pneumoni.',
+          triageLevel: 'AKUT',
+        })
+      } else {
+        text = JSON.stringify({
+          primaryIcd10Se: 'G43.9',
+          diagnosisSv: 'Migrän utan aura',
+          differentialDiagnoses: ['Huvudvärk av spänningstyp (G44.2)', 'Subaraknoidalblödning (I60.9)'],
+          redFlags: ['Plötslig åskknallshuvudvärk', 'Nackstyvhet eller feber'],
+          reasoningSv: 'Recidiverande halvsidig pulserande huvudvärk med foto-/fonofobi och normalt neurologstatus talar för migrän.',
+          triageLevel: 'PRIMÄRVÅRD',
+        })
+      }
     } else if (combined.includes('documentType') && combined.includes('securityClass')) {
       const targetDoc = combined.split('Dokument:').pop() ?? combined
       if (targetDoc.includes('CloudDesk') || targetDoc.includes('PUB-avtal')) {
@@ -141,7 +162,7 @@ function createHooks(
   }
 }
 
-describe('Comprehensive Audit: All 9 Presets & All 28 Nodes', () => {
+describe('Comprehensive Audit: All 11 Presets & All 30 Nodes', () => {
   const tempDirs: string[] = []
 
   afterEach(async () => {
@@ -150,10 +171,10 @@ describe('Comprehensive Audit: All 9 Presets & All 28 Nodes', () => {
     }
   })
 
-  it('validates zero dead i18n keys, zero unknown params, valid port wiring, and valid DAGs across all 9 built-in presets', async () => {
+  it('validates zero dead i18n keys, zero unknown params, valid port wiring, and valid DAGs across all 11 built-in presets', async () => {
     const registry = createDefaultNodeRegistry()
     const defs = registry.list()
-    expect(defs.length).toBe(28)
+    expect(defs.length).toBe(30)
 
     // 1. i18n completeness and zero orphan keys (read client locales without mixing TS compiler faces)
     const testDir = dirname(fileURLToPath(import.meta.url))
@@ -174,7 +195,7 @@ describe('Comprehensive Audit: All 9 Presets & All 28 Nodes', () => {
     for (const key of svKeys) expect(registry.get(key)).toBeDefined()
 
     // 2. Every preset node, param key, select option, edge port, and DAG topology is 100% valid
-    expect(BUILTIN_WORKFLOWS.length).toBe(9)
+    expect(BUILTIN_WORKFLOWS.length).toBe(11)
     for (const wf of BUILTIN_WORKFLOWS) {
       expect(() => topologicalOrder(wf.nodes, wf.edges)).not.toThrow()
       const nodeMap = new Map(wf.nodes.map(n => [n.id, n]))
@@ -210,7 +231,7 @@ describe('Comprehensive Audit: All 9 Presets & All 28 Nodes', () => {
     }
   })
 
-  it('executes every single one of the 9 built-in workflows AND all 28 registered node types cleanly', async () => {
+  it('executes every single one of the 11 built-in workflows AND all 30 registered node types cleanly', async () => {
     const root = await mkdtemp(join(tmpdir(), 'dsh-audit-all-'))
     tempDirs.push(root)
 
@@ -297,7 +318,7 @@ describe('Comprehensive Audit: All 9 Presets & All 28 Nodes', () => {
       manifest: {
         name: 'Audit Remaining Nodes',
         version: '1.0.0',
-        description: 'Exercises remaining nodes so all 28 node types are tested live.',
+        description: 'Exercises remaining nodes so all 30 node types are tested live.',
         author: 'audit',
         updatedAt: new Date().toISOString(),
         targetModel: { optimizedForModel: 'any', compatibleFamilies: [], optimizationNotes: '' },
@@ -403,10 +424,10 @@ describe('Comprehensive Audit: All 9 Presets & All 28 Nodes', () => {
     const repairRes = await engine.execute(repairWf, hooks)
     expect(repairRes.nodeStatuses.repair_r).toBe('success')
 
-    // Assert EVERY SINGLE ONE of the 28 registered nodes actually ran cleanly!
+    // Assert EVERY SINGLE ONE of the 30 registered nodes actually ran cleanly!
     const allRegisteredTypes = registry.list().map(d => d.type).sort()
     const missingTypes = allRegisteredTypes.filter(t => !executedTypes.has(t))
     expect(missingTypes).toEqual([])
-    expect(executedTypes.size).toBe(28)
+    expect(executedTypes.size).toBe(30)
   })
 })

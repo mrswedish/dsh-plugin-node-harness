@@ -255,6 +255,7 @@ export interface ValidationReport {
   readonly missingKeywords: readonly string[]
   readonly errors: readonly string[]
   readonly warnings: readonly string[]
+  readonly suggestions?: readonly string[]
   readonly content: string
   readonly groundingScore?: number
   readonly unsupportedItems?: readonly string[]

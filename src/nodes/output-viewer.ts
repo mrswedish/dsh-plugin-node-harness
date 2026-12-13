@@ -35,6 +35,11 @@ function formatValidationReport(report: ValidationReport): string {
     for (const warning of report.warnings) lines.push(`- ${warning}`)
     lines.push('')
   }
+  if (report.suggestions !== undefined && report.suggestions.length > 0) {
+    lines.push('## Förslag')
+    for (const suggestion of report.suggestions) lines.push(`- ${suggestion}`)
+    lines.push('')
+  }
   if (report.content.length > 0) {
     lines.push('## Innehåll före stopp')
     lines.push(report.content)

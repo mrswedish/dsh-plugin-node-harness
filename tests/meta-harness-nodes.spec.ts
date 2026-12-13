@@ -27,10 +27,12 @@ afterEach(async () => {
 })
 
 describe('Meta-Harness Step-2 nodes (Groups A, B, and C)', () => {
-  it('registers all 28 Step-1, Meta-Harness, embedding, decision-cascade, batch, privacy, benchmark, and preview nodes in the default registry', () => {
+  it('registers all 30 Step-1, Meta-Harness, embedding, decision-cascade, clinical SV, batch, privacy, benchmark, and preview nodes in the default registry', () => {
     const registry = createDefaultNodeRegistry()
-    expect(registry.list().length).toBe(28)
+    expect(registry.list().length).toBe(30)
     expect(registry.get('transform.text_preprocessor')).toBeDefined()
+    expect(registry.get('transform.clinical_sv_bridge')).toBeDefined()
+    expect(registry.get('gate.icd10_se_validator')).toBeDefined()
     expect(registry.get('router.lexical')).toBeDefined()
     expect(registry.get('flow.for_each_file')).toBeDefined()
     expect(registry.get('gate.pii_redactor')).toBeDefined()

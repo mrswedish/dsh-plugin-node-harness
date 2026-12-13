@@ -8,7 +8,13 @@ import { basename, dirname, extname, isAbsolute, join, relative, resolve } from 
 import { extractDocumentFromFile, SUPPORTED_DOCUMENT_EXTENSIONS } from './document-parser.ts'
 import { workflowDocumentSchema } from './protocol.ts'
 import { BUILTIN_WORKFLOWS, TRANSPARENT_MEETING_SUMMARIZER } from './presets.ts'
-import { DOC_CLASSIFICATION_SEED_EXAMPLES, formatDevDatasetJsonl } from './seed-data.ts'
+import {
+  DOC_CLASSIFICATION_SEED_EXAMPLES,
+  formatDevDatasetJsonl,
+  formatSvClinicalDevDatasetJsonl,
+  SV_CLINICAL_SEED_EXAMPLES,
+} from './seed-data.ts'
+import { formatIcd10SeSubsetJson } from './icd10-se.ts'
 import { slugify } from './engine.ts'
 import type {
   LiveRunState,
@@ -28,6 +34,7 @@ export const WORKFLOWS_DIR = '.dsh-workflows'
 export const RUNS_DIR = '.dsh-harness-runs'
 export const EXAMPLES_DIR = '.dsh-examples'
 export const EVALS_DIR = '.dsh-evals'
+export const DATA_DIR = '.dsh-data'
 
 /**
  * Resolve a workspace-relative path and guarantee containment inside `workspaceRoot`.
@@ -73,6 +80,13 @@ export class WorkflowStorage {
         'utf8',
       )
     }
+    if (!existingExamples.has('sv_clinical_guidelines_seed.json')) {
+      await writeFile(
+        join(examplesDir, 'sv_clinical_guidelines_seed.json'),
+        `${JSON.stringify(SV_CLINICAL_SEED_EXAMPLES, null, 2)}\n`,
+        'utf8',
+      )
+    }
 
     const evalsDir = join(workspaceRoot, EVALS_DIR)
     await mkdir(evalsDir, { recursive: true })
@@ -81,6 +95,24 @@ export class WorkflowStorage {
       await writeFile(
         join(evalsDir, 'doc_classification_dev.jsonl'),
         formatDevDatasetJsonl(),
+        'utf8',
+      )
+    }
+    if (!existingEvals.has('sv_clinical_diagnos_dev.jsonl')) {
+      await writeFile(
+        join(evalsDir, 'sv_clinical_diagnos_dev.jsonl'),
+        formatSvClinicalDevDatasetJsonl(),
+        'utf8',
+      )
+    }
+
+    const dataDir = join(workspaceRoot, DATA_DIR)
+    await mkdir(dataDir, { recursive: true })
+    const existingData = new Set(await readdir(dataDir))
+    if (!existingData.has('icd10_se_subset.json')) {
+      await writeFile(
+        join(dataDir, 'icd10_se_subset.json'),
+        formatIcd10SeSubsetJson(),
         'utf8',
       )
     }

@@ -160,6 +160,11 @@ export const selfRepairLlmNode: NodeDefinition = {
       ...(report.errors.length > 0 ? report.errors.map(err => `- ${err}`) : ['- Okänt valideringsfel']),
     ]
 
+    if (report.suggestions !== undefined && report.suggestions.length > 0) {
+      sections.push('', 'Giltiga förslag / kandidater att välja från:')
+      for (const suggestion of report.suggestions) sections.push(`- ${suggestion}`)
+    }
+
     if (report.unsupportedItems !== undefined && report.unsupportedItems.length > 0) {
       sections.push('', 'Ej källbelagda uppgifter att ta bort eller verifiera:')
       for (const item of report.unsupportedItems) sections.push(`- ${item}`)
