@@ -365,7 +365,21 @@ export class WorkflowEngine {
       const nodeStartMs = Date.now()
       const nodeStartedAt = new Date(nodeStartMs).toISOString()
 
-      if (incoming.length > 0 && activatedEdges === 0) {
+      // Check whether any wired `required: true` input port (e.g. `llm.self_repair`'s
+      // `validation` port wired to an upstream Gate's `fail` port) was left inactive
+      // because its upstream conditional branch did not fire.
+      const missingWiredRequiredPorts = definition === undefined
+        ? []
+        : definition.inputs
+            .filter(port => port.required === true)
+            .filter(port => incoming.some(edge => edge.targetHandle === port.id))
+            .filter(port => !Object.prototype.hasOwnProperty.call(resolvedInputs, port.id))
+            .map(port => port.id)
+
+      if ((incoming.length > 0 && activatedEdges === 0) || missingWiredRequiredPorts.length > 0) {
+        const skipReason = missingWiredRequiredPorts.length > 0
+          ? `Skipped because required input port(s) [${missingWiredRequiredPorts.join(', ')}] were not activated by upstream branch.`
+          : 'Skipped because no upstream branch activated its incoming ports.'
         const skippedRecord: NodeTraceRecord = {
           step: stepIndex,
           nodeId: node.id,
@@ -380,7 +394,7 @@ export class WorkflowEngine {
           parsedOutput: null,
           activeOutputPorts: [],
           validationErrors: [],
-          notes: ['Skipped because no upstream branch activated its incoming ports.'],
+          notes: [skipReason],
         }
         nodeStatuses[node.id] = 'skipped'
         nodeDurationsMs[node.id] = 0

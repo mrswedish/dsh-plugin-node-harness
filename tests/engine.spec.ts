@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
   createDefaultNodeRegistry,
+  DOC_CLASSIFY_CONTRASTIVE_BASELINE,
   resolveContainedPath,
   TRANSPARENT_MEETING_SUMMARIZER,
   WorkflowEngine,
@@ -207,5 +208,40 @@ describe('Node Harness engine, gates, and Meta-Harness trace logging', () => {
     expect(seenPhases).toEqual(['thinking', 'generating'])
     expect(result.status).toBe('success')
     expect(result.nodeStatuses.format_gate).toBe('success')
+  })
+
+  it('skips llm.self_repair cleanly when Gate: JSON Schema Landing passes even if optional context wires are active', async () => {
+    const workspaceRoot = await createTempWorkspace()
+    const storage = new WorkflowStorage()
+    await storage.ensureSeeded(workspaceRoot)
+    const engine = new WorkflowEngine(createDefaultNodeRegistry())
+
+    const result = await engine.execute(DOC_CLASSIFY_CONTRASTIVE_BASELINE, {
+      workspaceRoot,
+      activeModel: { provider: 'ollama', model: 'gemma4:12b-mlx' },
+      signal: new AbortController().signal,
+      callLlm: async () => ({
+        provider: 'ollama',
+        model: 'gemma4:12b-mlx',
+        text: JSON.stringify({
+          documentType: 'HR & Personuppgifter',
+          securityClass: 'RÖD',
+          retentionYears: 2,
+          archiveRequired: false,
+          rationale: 'Innehåller personnummer och löneuppgifter för specifik anställd.',
+        }),
+        finishReason: 'stop',
+        usage: { inputTokens: 120, outputTokens: 60, totalTokens: 180 },
+        durationMs: 40,
+      }),
+      readWorkspaceFile: relPath => storage.readWorkspaceFile(workspaceRoot, relPath),
+      writeWorkspaceFile: (relPath, content) => storage.writeWorkspaceFile(workspaceRoot, relPath, content),
+    })
+
+    expect(result.status).toBe('success')
+    expect(result.nodeStatuses.schema_gate).toBe('success')
+    expect(result.nodeStatuses.schema_repair).toBe('skipped')
+    expect(result.nodeStatuses.merge_result).toBe('success')
+    expect(result.summary?.failedNodes).toEqual([])
   })
 })
