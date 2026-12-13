@@ -109,6 +109,35 @@ function edgeColorForType(type: PortDataType | undefined): string {
   }
 }
 
+function minimapNodeColor(node: CanvasNode): string {
+  const status = node.data.status
+  if (status === 'running' || status === 'fail') return 'var(--dsw-alias-state-error-primary)'
+  if (status === 'success') return 'var(--dsw-alias-state-success-primary)'
+  if (status === 'skipped') return 'var(--dsw-alias-label-quaternary)'
+  switch (node.data.definition.category) {
+    case 'Input':
+      return 'var(--dsw-alias-chart-messages)'
+    case 'Prompt & Context':
+      return 'var(--dsw-alias-state-done-primary)'
+    case 'Routing & Flow':
+      return 'var(--dsw-alias-state-warn-primary)'
+    case 'LLM':
+      return 'var(--dsw-alias-state-business-primary)'
+    case 'Gates & Code':
+      return 'var(--dsw-alias-state-success-primary)'
+    case 'Eval & Meta-Harness':
+      return 'var(--dsw-alias-trajectory-accent)'
+    case 'Output':
+      return 'var(--dsw-alias-state-success-primary)'
+  }
+}
+
+function minimapNodeStrokeColor(node: CanvasNode): string {
+  if (node.selected === true) return 'var(--dsw-alias-label-primary)'
+  if (node.data.status === 'running') return 'var(--dsw-alias-state-error-primary)'
+  return 'var(--dsw-alias-border-l3)'
+}
+
 interface AddNodeMenuState {
   readonly x: number
   readonly y: number
@@ -612,7 +641,18 @@ export function NodeHarnessPage({
           >
             <Background variant={BackgroundVariant.Dots} gap={20} size={1.2} />
             <Controls />
-            <MiniMap pannable zoomable />
+            <MiniMap
+              pannable
+              zoomable
+              bgColor="var(--dsw-alias-bg-layer-2)"
+              nodeColor={minimapNodeColor}
+              nodeStrokeColor={minimapNodeStrokeColor}
+              nodeStrokeWidth={2}
+              nodeBorderRadius={4}
+              maskColor="color-mix(in srgb, var(--dsw-alias-bg-base) 58%, transparent)"
+              maskStrokeColor="var(--dsw-alias-state-business-primary)"
+              maskStrokeWidth={2}
+            />
           </ReactFlow>
 
           {addMenu !== null && (

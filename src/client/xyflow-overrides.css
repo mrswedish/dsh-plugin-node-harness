@@ -1,12 +1,23 @@
 /* Theme-harmonized overrides for @xyflow/react using DSH semantic tokens. */
 
-.react-flow {
+.react-flow,
+.react-flow.dark,
+.react-flow.light {
   --xy-background-color-default: var(--dsw-alias-bg-base);
-  --xy-minimap-background-color-default: var(--dsw-alias-bg-layer-1);
-  --xy-minimap-mask-background-color-default: var(--dsw-alias-bg-mask-2);
+  --xy-minimap-background-color-default: var(--dsw-alias-bg-layer-2);
+  --xy-minimap-mask-background-color-default: color-mix(in srgb, var(--dsw-alias-bg-base) 58%, transparent);
+  --xy-minimap-mask-stroke-color-default: var(--dsw-alias-state-business-primary);
+  --xy-minimap-node-background-color-default: var(--dsw-alias-state-business-primary);
   --xy-controls-button-background-color-default: var(--dsw-alias-bg-layer-1);
   --xy-controls-button-color-default: var(--dsw-alias-label-primary);
   --xy-controls-button-border-color-default: var(--dsw-alias-border-l2);
+}
+
+.react-flow__minimap {
+  border-radius: 8px;
+  border: 1px solid var(--dsw-alias-border-l3);
+  overflow: hidden;
+  box-shadow: var(--dsw-elevation-raised);
 }
 
 .react-flow__attribution {
