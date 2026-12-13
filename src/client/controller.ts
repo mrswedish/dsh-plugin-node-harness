@@ -393,6 +393,47 @@ export class NodeHarnessController {
     this.selectNode(id)
   }
 
+  /** Duplicate an existing node (deep-cloning all parameters, offset +44px, with Undo support). */
+  duplicateNode(nodeId: string): void {
+    const state = this.store.getSnapshot()
+    if (state.workflow === null) return
+    const source = state.workflow.nodes.find(node => node.id === nodeId)
+    if (source === undefined) return
+
+    const existingIds = new Set(state.workflow.nodes.map(node => node.id))
+    const baseStem = source.id.replace(/_copy(?:_\d+)?$/iu, '')
+    let counter = 1
+    let nextId = `${baseStem}_copy`
+    while (existingIds.has(nextId)) {
+      counter += 1
+      nextId = `${baseStem}_copy_${String(counter)}`
+    }
+
+    const clonedParams = JSON.parse(JSON.stringify(source.params)) as Readonly<Record<string, unknown>>
+    const copyLabel = source.label !== undefined && source.label.trim().length > 0
+      ? `${source.label.replace(/\s*\((?:copy|kopia)\)(?:\s*\d+)?$/iu, '').trim()} (copy)`
+      : undefined
+
+    const copy: WorkflowNodeInstance = {
+      id: nextId,
+      type: source.type,
+      ...(copyLabel !== undefined ? { label: copyLabel } : {}),
+      position: {
+        x: Math.round(source.position.x + 44),
+        y: Math.round(source.position.y + 44),
+      },
+      ...(source.width !== undefined ? { width: source.width } : {}),
+      ...(source.height !== undefined ? { height: source.height } : {}),
+      params: clonedParams,
+    }
+
+    this.updateWorkflow(current => ({
+      ...current,
+      nodes: [...current.nodes, copy],
+    }))
+    this.selectNode(nextId)
+  }
+
   /** Remove a node and any edges attached to it. */
   deleteNode(nodeId: string): void {
     this.updateWorkflow(current => ({

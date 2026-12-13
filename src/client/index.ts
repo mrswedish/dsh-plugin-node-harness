@@ -100,6 +100,7 @@ export function apply(ctx: ClientContext): void {
     setGraphNodesAndEdges: (nodes, edges) => { controller.setGraphNodesAndEdges(nodes, edges) },
     updateManifest: (manifest) => { controller.updateManifest(manifest) },
     addNode: (type, position) => { controller.addNode(type, position) },
+    duplicateNode: (nodeId) => { controller.duplicateNode(nodeId) },
     deleteNode: (nodeId) => { controller.deleteNode(nodeId) },
     selectNode: (nodeId) => { controller.selectNode(nodeId) },
     startRun: () => { void controller.startRun() },

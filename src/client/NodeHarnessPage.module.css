@@ -27,42 +27,68 @@
 .headerShell {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 10px 14px;
+  gap: 6px;
+  padding: 8px 14px;
   background-color: var(--dsw-alias-bg-layer-1);
   border-bottom: 0.5px solid var(--dsw-alias-border-l2);
   flex-shrink: 0;
 }
 
-.workflowInfoCard {
+.headerTopRow {
   display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.workflowTitleBlock {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  min-width: 240px;
-  flex: 1;
-}
-
-.workflowTitleRow {
-  display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
 }
 
-.workflowName {
-  margin: 0;
-  font-size: 15px;
-  font-weight: 600;
-  line-height: 20px;
+.headerIdentityGroup {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+}
+
+.workflowTitleSelect {
+  height: 28px;
+  max-width: 380px;
+  min-width: 140px;
+  flex: 0 1 380px;
+  padding: 0 8px;
+  border-radius: 6px;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  background-color: var(--dsw-alias-bg-base);
   color: var(--dsw-alias-label-primary);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 18px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.infoToggleButton {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border-radius: 6px;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  background-color: transparent;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.headerMetaGroup {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
 }
 
 .versionPill {
@@ -74,6 +100,7 @@
   background-color: var(--dsw-alias-bg-layer-2);
   color: var(--dsw-alias-label-secondary);
   border: 0.5px solid var(--dsw-alias-border-l2);
+  flex-shrink: 0;
 }
 
 .dirtyPill {
@@ -84,61 +111,34 @@
   corner-shape: round;
   background-color: var(--dsw-alias-state-warn-tertiary);
   color: var(--dsw-alias-state-warn-label);
+  flex-shrink: 0;
 }
 
-.workflowDescription {
-  margin: 0;
-  font-size: 12px;
-  line-height: 17px;
-  color: var(--dsw-alias-label-secondary);
-}
-
-.modelBadgesBlock {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 6px;
-}
-
-.badgeRow {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-}
-
-.targetModelBadge {
+.activeModelBadge,
+.modelStatusMismatch {
+  max-width: 290px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-size: 11px;
   font-weight: 500;
   line-height: 16px;
-  padding: 3px 9px;
+  padding: 3px 10px;
   border-radius: 999px;
   corner-shape: round;
-  background-color: var(--dsw-alias-state-business-tertiary);
-  color: var(--dsw-alias-state-business-primary);
+  cursor: pointer;
 }
 
 .activeModelBadge {
-  font-size: 11px;
-  font-weight: 500;
-  line-height: 16px;
-  padding: 3px 9px;
-  border-radius: 999px;
-  corner-shape: round;
   background-color: var(--dsw-alias-bg-layer-2);
   color: var(--dsw-alias-label-secondary);
   border: 0.5px solid var(--dsw-alias-border-l2);
 }
 
-.mismatchWarning {
-  font-size: 11px;
-  font-weight: 500;
-  line-height: 16px;
-  padding: 4px 10px;
-  border-radius: 8px;
+.modelStatusMismatch {
   background-color: var(--dsw-alias-state-warn-tertiary);
   color: var(--dsw-alias-state-warn-label);
-  border: 1px solid var(--dsw-alias-state-warn-primary);
+  border: 0.5px solid var(--dsw-alias-state-warn-primary);
 }
 
 .optimizationNotesDrawer {
@@ -160,53 +160,102 @@
 
 .toolbar {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  min-width: 0;
 }
 
 .toolbarGroup {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   gap: 6px;
+  min-width: 0;
 }
 
-.toolbarSelectWrap {
+.undoRedoGroup {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  border-radius: 6px;
+  border: 0.5px solid var(--dsw-alias-border-l3);
+  background-color: var(--dsw-alias-bg-base);
+  overflow: hidden;
+  flex-shrink: 0;
 }
 
-.toolbarLabel {
-  font-size: 11px;
-  font-weight: 500;
-  color: var(--dsw-alias-label-tertiary);
+.undoRedoButton {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-right: 0.5px solid var(--dsw-alias-border-l2);
+  background-color: transparent;
+  color: var(--dsw-alias-label-primary);
+  font-size: 13px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 
-.toolbarSelect,
+.undoRedoButton:last-child {
+  border-right: 0;
+}
+
+.undoRedoButton:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.saveDirtyButton {
+  border-color: var(--dsw-alias-state-warn-primary);
+  background-color: var(--dsw-alias-state-warn-tertiary);
+  color: var(--dsw-alias-state-warn-label);
+}
+
+.fileMenuAnchor {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.fileDropdownMenu {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 60;
+  min-width: 175px;
+  padding: 4px;
+  border-radius: 8px;
+  background-color: var(--dsw-alias-bg-layer-1);
+  border: 0.5px solid var(--dsw-alias-border-l3);
+  box-shadow: var(--dsw-elevation-prominent);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.menuDivider {
+  height: 0.5px;
+  margin: 2px 4px;
+  background-color: var(--dsw-alias-border-l2);
+}
+
 .toolbarSelectCompact {
   height: 28px;
-  padding: 0 8px;
+  padding: 0 7px;
   border-radius: 6px;
   border: 0.5px solid var(--dsw-alias-border-l3);
   background-color: var(--dsw-alias-bg-base);
   color: var(--dsw-alias-label-primary);
   font-size: 12px;
   line-height: 16px;
-}
-
-.toolbarSelect {
-  max-width: 280px;
-}
-
-.toolbarSelectCompact {
-  max-width: 200px;
+  max-width: 155px;
+  min-width: 90px;
 }
 
 .toolbarButton,
-.subtleButton,
 .primaryButton,
 .dangerButton {
   height: 28px;
@@ -215,6 +264,8 @@
   font-size: 12px;
   font-weight: 500;
   line-height: 16px;
+  white-space: nowrap;
+  flex-shrink: 0;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
@@ -234,14 +285,6 @@
   border-color: var(--dsw-alias-state-business-primary);
 }
 
-.subtleButton {
-  height: 24px;
-  padding: 0 8px;
-  background-color: transparent;
-  color: var(--dsw-alias-label-secondary);
-  border: 0.5px solid var(--dsw-alias-border-l2);
-}
-
 .primaryButton {
   background-color: var(--dsw-alias-button-info-fill);
   color: var(--dsw-alias-label-on-color);
@@ -257,13 +300,10 @@
 }
 
 @media (hover: hover) {
-  .toolbarButton:hover {
+  .toolbarButton:hover,
+  .infoToggleButton:hover,
+  .undoRedoButton:not(:disabled):hover {
     background-color: var(--dsw-alias-interactive-bg-hover);
-  }
-
-  .subtleButton:hover {
-    background-color: var(--dsw-alias-interactive-bg-hover);
-    color: var(--dsw-alias-label-primary);
   }
 
   .primaryButton:hover {
@@ -431,25 +471,31 @@
 
 .nodeCategoryTag {
   font-size: 10px;
-  font-weight: 600;
+  font-weight: 500;
   text-transform: uppercase;
   letter-spacing: 0.04em;
   color: var(--dsw-alias-label-tertiary);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .nodeHeaderActions {
   display: flex;
   align-items: center;
   gap: 4px;
+  flex-shrink: 0;
 }
 
 .nodeStatusPill {
   font-size: 10px;
-  font-weight: 600;
+  font-weight: 500;
   line-height: 14px;
   padding: 1px 6px;
   border-radius: 999px;
   corner-shape: round;
+  white-space: nowrap;
 }
 
 .statusIdle {
@@ -995,9 +1041,9 @@
 
 /* Transparency / Trace Inspector Panel */
 .inspectorPanel {
-  width: 410px;
-  max-width: 46vw;
-  min-width: 300px;
+  width: clamp(290px, 30vw, 390px);
+  max-width: 44vw;
+  min-width: 280px;
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
@@ -1018,6 +1064,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
+  min-width: 0;
   font-size: 13px;
   font-weight: 600;
   line-height: 18px;
@@ -1031,6 +1078,10 @@
   corner-shape: round;
   background-color: var(--dsw-alias-bg-layer-2);
   color: var(--dsw-alias-label-secondary);
+  max-width: 185px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .iconCloseButton {

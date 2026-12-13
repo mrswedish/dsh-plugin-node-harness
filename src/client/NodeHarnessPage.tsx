@@ -80,6 +80,7 @@ export interface NodeHarnessInjected {
   readonly setGraphNodesAndEdges: (nodes: readonly WorkflowNodeInstance[], edges: readonly WorkflowEdgeInstance[]) => void
   readonly updateManifest: (manifest: WorkflowManifest) => void
   readonly addNode: (type: string, position: { readonly x: number; readonly y: number }) => void
+  readonly duplicateNode: (nodeId: string) => void
   readonly deleteNode: (nodeId: string) => void
   readonly selectNode: (nodeId: string | null) => void
   readonly startRun: () => void
@@ -205,6 +206,7 @@ export function NodeHarnessPage({
   setGraphNodesAndEdges,
   updateManifest,
   addNode,
+  duplicateNode,
   deleteNode,
   selectNode,
   startRun,
@@ -230,6 +232,7 @@ export function NodeHarnessPage({
   const [saveAsOpen, setSaveAsOpen] = useState(false)
   const [saveAsName, setSaveAsName] = useState('')
   const [exportModalOpen, setExportModalOpen] = useState(false)
+  const [fileMenuOpen, setFileMenuOpen] = useState(false)
   const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null)
   const [requestRenameId, setRequestRenameId] = useState<string | null>(null)
   const [measuredDims, setMeasuredDims] = useState<Record<string, { readonly width: number; readonly height: number }>>({})
@@ -331,6 +334,7 @@ export function NodeHarnessPage({
           onRename: renameNode,
           editingTitleRequest: requestRenameId === node.id,
           onRenameRequestConsumed: clearRenameRequest,
+          onDuplicate: duplicateNode,
           onDelete: deleteNode,
           onInspect: handleInspectNode,
         },
@@ -351,6 +355,7 @@ export function NodeHarnessPage({
     renameNode,
     requestRenameId,
     clearRenameRequest,
+    duplicateNode,
     deleteNode,
     handleInspectNode,
   ])
@@ -576,9 +581,15 @@ export function NodeHarnessPage({
     setContextMenu({ kind: 'edge', edgeId: edge.id, x, y })
   }, [selectNode])
 
-  // Reliable keyboard shortcuts for Undo/Redo and Delete (ignoring text inputs).
+  // Reliable keyboard shortcuts for Undo/Redo, Duplicate (Cmd/Ctrl+D), Escape, and Delete.
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape') {
+        setFileMenuOpen(false)
+        setAddMenu(null)
+        setContextMenu(null)
+        return
+      }
       const target = event.target as HTMLElement | null
       if (
         target !== null
@@ -601,6 +612,11 @@ export function NodeHarnessPage({
         redo()
         return
       }
+      if (mod && event.key.toLowerCase() === 'd' && state.selectedNodeId !== null) {
+        event.preventDefault()
+        duplicateNode(state.selectedNodeId)
+        return
+      }
       if (event.key !== 'Backspace' && event.key !== 'Delete') return
       if (selectedEdgeId !== null) {
         event.preventDefault()
@@ -612,7 +628,7 @@ export function NodeHarnessPage({
     }
     window.addEventListener('keydown', onKeyDown)
     return () => { window.removeEventListener('keydown', onKeyDown) }
-  }, [selectedEdgeId, state.selectedNodeId, removeEdgeById, deleteNode, undo, redo])
+  }, [selectedEdgeId, state.selectedNodeId, removeEdgeById, deleteNode, duplicateNode, undo, redo])
 
   const openAddMenuAtToolbar = useCallback((): void => {
     const center = flowRef.current?.screenToFlowPosition({ x: window.innerWidth * 0.45, y: window.innerHeight * 0.42 })
@@ -712,63 +728,90 @@ export function NodeHarnessPage({
   const selectedNode = workflow.nodes.find(node => node.id === state.selectedNodeId) ?? null
 
   return (
-    <div className={css.pageRoot}>
+    <div
+      className={css.pageRoot}
+      onClick={() => {
+        if (fileMenuOpen) setFileMenuOpen(false)
+      }}
+    >
       <header className={css.headerShell}>
-        <div className={css.workflowInfoCard}>
-          <div className={css.workflowTitleBlock}>
-            <div className={css.workflowTitleRow}>
-              <h1 className={css.workflowName}>{workflow.manifest.name}</h1>
-              <span className={css.versionPill}>{`v${workflow.manifest.version}`}</span>
-              {state.dirty && <span className={css.dirtyPill}>{ui('unsavedChanges')}</span>}
-            </div>
-            <p className={css.workflowDescription}>{workflow.manifest.description}</p>
+        <div className={css.headerTopRow}>
+          <div className={css.headerIdentityGroup}>
+            <select
+              className={css.workflowTitleSelect}
+              aria-label={ui('workflowSelectLabel')}
+              title={workflow.manifest.description}
+              value={workflow.id}
+              onChange={(event: ChangeEvent<HTMLSelectElement>) => {
+                setSelectedEdgeId(null)
+                setContextMenu(null)
+                loadWorkflow(event.target.value)
+              }}
+            >
+              {state.workflows.map(item => (
+                <option key={item.id} value={item.id}>
+                  {`${item.manifest.name} (${item.manifest.targetModel.optimizedForModel})`}
+                </option>
+              ))}
+              {!state.workflows.some(item => item.id === workflow.id) && (
+                <option value={workflow.id}>{workflow.manifest.name}</option>
+              )}
+            </select>
+            <span className={css.versionPill}>{`v${workflow.manifest.version}`}</span>
+            {state.dirty && <span className={css.dirtyPill}>{ui('unsavedChanges')}</span>}
+            <button
+              type="button"
+              className={`${css.infoToggleButton} ${notesExpanded ? css.toolbarButtonActive : ''}`}
+              aria-expanded={notesExpanded}
+              aria-label={ui('workflowInfoToggle')}
+              title={ui('workflowInfoToggle')}
+              onClick={() => { setNotesExpanded(prev => !prev) }}
+            >
+              ⓘ
+            </button>
           </div>
 
-          <div className={css.modelBadgesBlock}>
-            <div className={css.badgeRow}>
-              <span className={css.targetModelBadge}>
-                {ui('optimizedFor', { model: workflow.manifest.targetModel.optimizedForModel })}
-              </span>
-              <span className={css.activeModelBadge}>
-                {ui('runningWith', { model: `${effectiveModel.provider}/${effectiveModel.model}` })}
-              </span>
+          <div className={css.headerMetaGroup}>
+            <button
+              type="button"
+              className={mismatch ? css.modelStatusMismatch : css.activeModelBadge}
+              title={mismatch
+                ? ui('modelMismatch', {
+                    expected: workflow.manifest.targetModel.optimizedForModel,
+                    actual: `${effectiveModel.provider}/${effectiveModel.model}`,
+                  })
+                : ui('optimizedFor', { model: workflow.manifest.targetModel.optimizedForModel })}
+              onClick={() => { setNotesExpanded(prev => !prev) }}
+            >
+              {mismatch
+                ? `⚠ ${ui('modelMismatchCompact', {
+                    expected: workflow.manifest.targetModel.optimizedForModel,
+                    actual: effectiveModel.model,
+                  })}`
+                : `${effectiveModel.provider}/${effectiveModel.model}`}
+            </button>
+            <div className={css.langSwitcher} role="group" aria-label="Language">
               <button
                 type="button"
-                className={css.subtleButton}
-                onClick={() => { setNotesExpanded(prev => !prev) }}
+                className={`${css.langButton} ${lang === 'en' ? css.langButtonActive : ''}`}
+                onClick={() => { handleSetLang('en') }}
               >
-                {ui('toggleNotes')}
+                EN
               </button>
-              <div className={css.langSwitcher} role="group" aria-label="Language">
-                <button
-                  type="button"
-                  className={`${css.langButton} ${lang === 'en' ? css.langButtonActive : ''}`}
-                  onClick={() => { handleSetLang('en') }}
-                >
-                  EN
-                </button>
-                <button
-                  type="button"
-                  className={`${css.langButton} ${lang === 'sv' ? css.langButtonActive : ''}`}
-                  onClick={() => { handleSetLang('sv') }}
-                >
-                  SV
-                </button>
-              </div>
+              <button
+                type="button"
+                className={`${css.langButton} ${lang === 'sv' ? css.langButtonActive : ''}`}
+                onClick={() => { handleSetLang('sv') }}
+              >
+                SV
+              </button>
             </div>
-            {mismatch && (
-              <div className={css.mismatchWarning} role="status">
-                {ui('modelMismatch', {
-                  expected: workflow.manifest.targetModel.optimizedForModel,
-                  actual: `${effectiveModel.provider}/${effectiveModel.model}`,
-                })}
-              </div>
-            )}
           </div>
         </div>
 
         {notesExpanded && (
           <div className={css.optimizationNotesDrawer}>
+            <div className={css.notesDrawerLine}>{workflow.manifest.description}</div>
             <div className={css.notesDrawerLine}>
               <strong>{`${ui('optimizationNotesTitle')}: `}</strong>
               <span>{workflow.manifest.targetModel.optimizationNotes}</span>
@@ -782,91 +825,32 @@ export function NodeHarnessPage({
 
         <div className={css.toolbar}>
           <div className={css.toolbarGroup}>
-            <label className={css.toolbarSelectWrap}>
-              <span className={css.toolbarLabel}>{ui('workflowSelectLabel')}</span>
-              <select
-                className={css.toolbarSelect}
-                value={workflow.id}
-                onChange={(event: ChangeEvent<HTMLSelectElement>) => {
-                  setSelectedEdgeId(null)
-                  setContextMenu(null)
-                  loadWorkflow(event.target.value)
-                }}
-              >
-                {state.workflows.map(item => (
-                  <option key={item.id} value={item.id}>
-                    {`${item.manifest.name} (${item.manifest.targetModel.optimizedForModel})`}
-                  </option>
-                ))}
-                {!state.workflows.some(item => item.id === workflow.id) && (
-                  <option value={workflow.id}>{workflow.manifest.name}</option>
-                )}
-              </select>
-            </label>
-
-            <button type="button" className={css.toolbarButton} disabled={state.saving} onClick={saveWorkflow}>
-              {state.saving ? ui('saving') : ui('save')}
-            </button>
-            <button
-              type="button"
-              className={css.toolbarButton}
-              onClick={() => {
-                setSaveAsName(`${workflow.manifest.name} (${ui('copyLabel')})`)
-                setSaveAsOpen(true)
-              }}
-            >
-              {ui('saveAs')}
-            </button>
-            <button
-              type="button"
-              className={css.toolbarButton}
-              onClick={() => { fileInputRef.current?.click() }}
-            >
-              {ui('importJson')}
-            </button>
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept="application/json,.json"
-              className={css.hiddenFileInput}
-              onChange={handleImportFile}
-            />
-            <button type="button" className={css.toolbarButton} onClick={handleExportJson}>
-              {ui('exportJson')}
-            </button>
-            <button
-              type="button"
-              className={css.toolbarButton}
-              onClick={() => { setExportModalOpen(true) }}
-            >
-              {ui('exportModule')}
-            </button>
-          </div>
-
-          <div className={css.toolbarGroup}>
-            <button
-              type="button"
-              className={css.toolbarButton}
-              disabled={!state.canUndo}
-              title={`${ui('undo')} (⌘Z / Ctrl+Z)`}
-              aria-label={ui('undo')}
-              onClick={undo}
-            >
-              ↶
-            </button>
-            <button
-              type="button"
-              className={css.toolbarButton}
-              disabled={!state.canRedo}
-              title={`${ui('redo')} (⇧⌘Z / Ctrl+Y)`}
-              aria-label={ui('redo')}
-              onClick={redo}
-            >
-              ↷
-            </button>
             <button type="button" className={css.toolbarButton} onClick={openAddMenuAtToolbar}>
               {`+ ${ui('addNode')}`}
             </button>
+
+            <div className={css.undoRedoGroup}>
+              <button
+                type="button"
+                className={css.undoRedoButton}
+                disabled={!state.canUndo}
+                title={`${ui('undo')} (⌘Z / Ctrl+Z)`}
+                aria-label={ui('undo')}
+                onClick={undo}
+              >
+                ↶
+              </button>
+              <button
+                type="button"
+                className={css.undoRedoButton}
+                disabled={!state.canRedo}
+                title={`${ui('redo')} (⇧⌘Z / Ctrl+Y)`}
+                aria-label={ui('redo')}
+                onClick={redo}
+              >
+                ↷
+              </button>
+            </div>
 
             {selectedEdgeId !== null && (
               <button
@@ -877,16 +861,86 @@ export function NodeHarnessPage({
                 {ui('disconnectWire')}
               </button>
             )}
+          </div>
 
-            {selectedEdgeId === null && selectedNode !== null && (
+          <div className={css.toolbarGroup}>
+            <button
+              type="button"
+              className={`${css.toolbarButton} ${state.dirty ? css.saveDirtyButton : ''}`}
+              disabled={state.saving}
+              onClick={saveWorkflow}
+            >
+              {state.saving ? ui('saving') : ui('save')}
+            </button>
+
+            <div className={css.fileMenuAnchor} onClick={(event) => { event.stopPropagation() }}>
               <button
                 type="button"
-                className={css.dangerSubtleButton}
-                onClick={() => { deleteNode(selectedNode.id) }}
+                className={`${css.toolbarButton} ${fileMenuOpen ? css.toolbarButtonActive : ''}`}
+                aria-expanded={fileMenuOpen}
+                aria-haspopup="menu"
+                onClick={() => { setFileMenuOpen(prev => !prev) }}
               >
-                {ui('deleteNode')}
+                {`${ui('fileMenu')} ▾`}
               </button>
-            )}
+              {fileMenuOpen && (
+                <div className={css.fileDropdownMenu} role="menu">
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className={css.contextMenuItem}
+                    onClick={() => {
+                      setFileMenuOpen(false)
+                      setSaveAsName(`${workflow.manifest.name} (${ui('copyLabel')})`)
+                      setSaveAsOpen(true)
+                    }}
+                  >
+                    {ui('saveAs')}
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className={css.contextMenuItem}
+                    onClick={() => {
+                      setFileMenuOpen(false)
+                      fileInputRef.current?.click()
+                    }}
+                  >
+                    {ui('importJson')}
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className={css.contextMenuItem}
+                    onClick={() => {
+                      setFileMenuOpen(false)
+                      handleExportJson()
+                    }}
+                  >
+                    {ui('exportJson')}
+                  </button>
+                  <div className={css.menuDivider} />
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className={css.contextMenuItem}
+                    onClick={() => {
+                      setFileMenuOpen(false)
+                      setExportModalOpen(true)
+                    }}
+                  >
+                    {`${ui('exportModule')}…`}
+                  </button>
+                </div>
+              )}
+            </div>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="application/json,.json"
+              className={css.hiddenFileInput}
+              onChange={handleImportFile}
+            />
 
             <select
               className={css.toolbarSelectCompact}
@@ -906,14 +960,6 @@ export function NodeHarnessPage({
                 </option>
               ))}
             </select>
-
-            <button
-              type="button"
-              className={css.toolbarButton}
-              onClick={() => { void flowRef.current?.fitView({ padding: 0.16, duration: 250 }) }}
-            >
-              {ui('fitView')}
-            </button>
 
             <button
               type="button"
@@ -1059,6 +1105,16 @@ export function NodeHarnessPage({
                     }}
                   >
                     {ui('renameNode')}
+                  </button>
+                  <button
+                    type="button"
+                    className={css.contextMenuItem}
+                    onClick={() => {
+                      duplicateNode(contextMenu.nodeId)
+                      setContextMenu(null)
+                    }}
+                  >
+                    {ui('duplicateNode')}
                   </button>
                   <button
                     type="button"

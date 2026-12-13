@@ -347,7 +347,9 @@ export function TraceInspector({
         <div className={css.inspectorHeaderTitle}>
           <span>{t('inspectorTitle')}</span>
           {selectedNode !== null && tab === 'trace' && (
-            <span className={css.inspectorNodeBadge}>{selectedNode.label ?? selectedNode.id}</span>
+            <span className={css.inspectorNodeBadge} title={selectedNode.label ?? selectedNode.id}>
+              {selectedNode.label ?? selectedNode.id}
+            </span>
           )}
         </div>
         <button type="button" className={css.iconCloseButton} onClick={onClose} aria-label="Close inspector">
@@ -404,7 +406,7 @@ export function TraceInspector({
                 <div className={css.inspectorEmpty}>
                   <p>{t('noTraceForNode')}</p>
                   <div className={css.traceSection}>
-                    <div className={css.traceSectionTitle}>Node configuration</div>
+                    <div className={css.traceSectionTitle}>{t('nodeConfigTitle')}</div>
                     <pre className={css.tracePre}>{stringifyPretty(selectedNode.params)}</pre>
                   </div>
                 </div>

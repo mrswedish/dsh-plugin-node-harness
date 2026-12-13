@@ -40,6 +40,7 @@ export interface CanvasNodeData extends Record<string, unknown> {
   readonly onRename: (nodeId: string, nextLabel: string) => void
   readonly editingTitleRequest?: boolean
   readonly onRenameRequestConsumed?: () => void
+  readonly onDuplicate: (nodeId: string) => void
   readonly onDelete: (nodeId: string) => void
   readonly onInspect: (nodeId: string) => void
 }
@@ -353,6 +354,7 @@ export const WorkflowNodeCard = memo(function WorkflowNodeCard({ id, data, selec
     onRename,
     editingTitleRequest,
     onRenameRequestConsumed,
+    onDuplicate,
     onDelete,
     onInspect,
   } = data
@@ -408,7 +410,10 @@ export const WorkflowNodeCard = memo(function WorkflowNodeCard({ id, data, selec
         <div className={css.nodeHeaderTop}>
           <span className={css.nodeCategoryTag}>{CATEGORY_LABELS[lang][definition.category]}</span>
           <div className={css.nodeHeaderActions}>
-            <span className={`${css.nodeStatusPill} ${statusBadgeClass(status)}`}>
+            <span
+              className={`${css.nodeStatusPill} ${statusBadgeClass(status)}`}
+              title={status === 'skipped' ? translateUi(lang, 'statusSkippedDetail') : undefined}
+            >
               {statusLabel(status, durationMs, liveStream, lang)}
             </span>
             <button
@@ -423,6 +428,20 @@ export const WorkflowNodeCard = memo(function WorkflowNodeCard({ id, data, selec
               }}
             >
               {translateUi(lang, 'traceButton')}
+            </button>
+            <button
+              type="button"
+              className={`${css.nodeMiniButton} nodrag nopan`}
+              title={`${translateUi(lang, 'duplicateNode')} (⌘D)`}
+              aria-label={translateUi(lang, 'duplicateNode')}
+              onPointerDown={(event) => { event.stopPropagation() }}
+              onMouseDown={(event) => { event.stopPropagation() }}
+              onClick={(event) => {
+                event.stopPropagation()
+                onDuplicate(id)
+              }}
+            >
+              ⧉
             </button>
             <button
               type="button"
