@@ -85,7 +85,7 @@ flowchart LR
 
   subgraph Disk["Uncompressed Meta-Harness Workspace Artifacts"]
     WF[".dsh-workflows/*.json"]
-    Runs[".dsh-harness-runs/<slug>/<run_id>/\n(workflow.snapshot.json, run_summary.json,\neval_metrics.json, traces/*.json)"]
+    Runs[".dsh-harness-runs/{slug}/{run_id}/\n(workflow.snapshot.json, run_summary.json,\neval_metrics.json, traces/*.json)"]
     Banks[".dsh-examples/*.json & .dsh-evals/*.jsonl"]
   end
 
@@ -134,7 +134,7 @@ Every single run (including every trial executed by `eval.workflow_benchmark`) w
 | 7 | Routing & Flow | `flow.map_reduce_chunks` | LLM | Processes long chunked documents in parallel/sequential map passes and synthesizes one reduced output. |
 | 8 | LLM | `llm.model_runner` | LLM | Invokes DeepSeek Harness `ctx.llm` with per-node model override, temperature, `maxTokens`, `reasoningEffort`, stop sequences, 30s stall warning, and optional `firstTokenTimeoutSec`. |
 | 9 | LLM | `llm.self_repair` | LLM | Triggered on a gate's `fail` port; receives exact validation/grounding errors + source doc to perform targeted single-pass repair. |
-| 10 | Gates & Code | `gate.format_source_check` | 0 tokens | Repairs Markdown fences, checks required headings (supports aliases with `|`) and keywords, routes to `pass` or `fail`. |
+| 10 | Gates & Code | `gate.format_source_check` | 0 tokens | Repairs Markdown fences, checks required headings (supports `\|` heading aliases) and keywords, routes to `pass` or `fail`. |
 | 11 | Gates & Code | `gate.schema_landing` | 0 tokens | Extracts JSON from prose/fences, fixes trailing commas, validates required fields/types/enums, routes to `pass` or `fail`. |
 | 12 | Gates & Code | `gate.hallucination_check` | 0 tokens | Deterministic grounding check comparing numbers, dates, capitalized entities, and quoted spans against the source document. |
 | 13 | Gates & Code | `gate.human_review` | 0 tokens | Human-in-the-loop approval gate (`pending_review` / `approved` / `rejected`) with editable reviewer notes. |
