@@ -524,7 +524,8 @@ export async function exportStandaloneBundle(options: {
           const subRaw = await readFile(join(absOutDir, rewritten), 'utf8')
           const subDoc = JSON.parse(subRaw) as WorkflowDocument
           let subChanged = false
-          const subNodes = await Promise.all(subDoc.nodes.map(async (subNode) => {
+          const subNodes: WorkflowNodeInstance[] = []
+          for (const subNode of subDoc.nodes) {
             const subParams: Record<string, unknown> = { ...subNode.params }
             for (const [sk, sv] of Object.entries(subNode.params)) {
               if (!ASSET_PARAM_KEYS.has(sk) || typeof sv !== 'string' || sv.trim().length === 0) continue
@@ -534,8 +535,8 @@ export async function exportStandaloneBundle(options: {
                 subChanged = true
               }
             }
-            return { ...subNode, params: subParams }
-          }))
+            subNodes.push({ ...subNode, params: subParams })
+          }
           if (subChanged) {
             await writeFile(join(absOutDir, rewritten), `${JSON.stringify({ ...subDoc, nodes: subNodes }, null, 2)}\n`, 'utf8')
           }

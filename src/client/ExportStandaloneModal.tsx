@@ -71,7 +71,7 @@ export function ExportStandaloneModal({
   }
 
   const copyCommand = (key: string, text: string): void => {
-    void navigator.clipboard?.writeText(text)
+    void navigator.clipboard.writeText(text).catch(() => {})
     setCopiedKey(key)
     setTimeout(() => { setCopiedKey(prev => (prev === key ? null : prev)) }, 1800)
   }

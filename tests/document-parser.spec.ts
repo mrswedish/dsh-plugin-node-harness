@@ -219,7 +219,7 @@ describe('document-parser & workspace browser', () => {
     })
 
     expect(result.status).toBe('success')
-    const finalText = String(result.summary?.finalOutput ?? '')
+    const finalText = typeof result.summary?.finalOutput === 'string' ? result.summary.finalOutput : JSON.stringify(result.summary?.finalOutput ?? '')
     expect(finalText).toContain('=== FILE: inbox/note.md')
     expect(finalText).toContain('=== FILE: inbox/sub/extra.csv')
     expect(finalText).toContain('| A | B |')

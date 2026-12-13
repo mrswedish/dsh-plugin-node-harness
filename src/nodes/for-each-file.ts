@@ -38,7 +38,7 @@ function normalizeFileList(raw: unknown): LoadedFolderFile[] {
   if (!Array.isArray(raw)) return []
   const items: LoadedFolderFile[] = []
   for (let i = 0; i < raw.length; i += 1) {
-    const entry = raw[i]
+    const entry: unknown = raw[i]
     if (!isPlainRecord(entry)) continue
     const text = typeof entry.text === 'string' ? entry.text : ''
     const filePath = typeof entry.filePath === 'string' && entry.filePath.trim().length > 0
@@ -313,7 +313,8 @@ export const forEachFileNode: NodeDefinition = {
       if (context.signal.aborted) {
         throw new Error('Folder batch run was cancelled.')
       }
-      const file = filesToProcess[i]!
+      const file = filesToProcess[i]
+      if (file === undefined) continue
       context.emitStream({
         phase: 'generating',
         elapsedMs: Date.now() - startedMs,
@@ -393,9 +394,11 @@ export const forEachFileNode: NodeDefinition = {
         if (!discoveredFields.includes(key)) discoveredFields.push(key)
       }
     }
-    const fieldColumns = requestedFields.length > 0 && rows.some(r => r.parsedFields !== null && requestedFields.some(k => k in r.parsedFields!))
-      ? requestedFields
-      : discoveredFields.slice(0, 6)
+    const hasRequestedMatch = requestedFields.length > 0 && rows.some((r) => {
+      const fields = r.parsedFields
+      return fields !== null && requestedFields.some(k => k in fields)
+    })
+    const fieldColumns = hasRequestedMatch ? requestedFields : discoveredFields.slice(0, 6)
 
     // Build RFC-4180 CSV
     const csvHeader = ['filePath', 'format', 'status', ...fieldColumns, 'durationMs', 'totalTokens', 'outputPreview', 'error']

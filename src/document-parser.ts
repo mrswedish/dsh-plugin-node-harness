@@ -140,7 +140,9 @@ function extractPptxText(buffer: Buffer): string {
     })
   const sections: string[] = []
   for (let i = 0; i < slideNames.length; i += 1) {
-    const xml = zip.get(slideNames[i]!)?.toString('utf8') ?? ''
+    const slideName = slideNames[i]
+    if (slideName === undefined) continue
+    const xml = zip.get(slideName)?.toString('utf8') ?? ''
     const chunks = [...xml.matchAll(/<a:t\b[^>]*>([\s\S]*?)<\/a:t>/gu)]
       .map(m => decodeXmlEntities(m[1] ?? '').trim())
       .filter(Boolean)
@@ -175,7 +177,9 @@ function extractXlsxText(buffer: Buffer): string {
 
   const out: string[] = []
   for (let s = 0; s < sheetNames.length; s += 1) {
-    const xml = zip.get(sheetNames[s]!)?.toString('utf8') ?? ''
+    const sheetName = sheetNames[s]
+    if (sheetName === undefined) continue
+    const xml = zip.get(sheetName)?.toString('utf8') ?? ''
     const rows: string[][] = []
     for (const rowMatch of xml.matchAll(/<row\b[^>]*>([\s\S]*?)<\/row>/gu)) {
       const cells: string[] = []
@@ -199,9 +203,9 @@ function extractXlsxText(buffer: Buffer): string {
       }
       if (cells.some(c => c.length > 0)) rows.push(cells)
     }
-    if (rows.length > 0) {
+    const header = rows[0]
+    if (header !== undefined) {
       out.push(`## Sheet ${String(s + 1)}`)
-      const header = rows[0]!
       const colCount = Math.max(...rows.map(r => r.length))
       const padRow = (r: readonly string[]): string => (
         `| ${Array.from({ length: colCount }, (_, idx) => (r[idx] ?? '').replaceAll('|', '\\|')).join(' | ')} |`
@@ -234,6 +238,7 @@ function parseDelimitedToMarkdown(raw: string, delimiter: ',' | '\t'): string {
     let inQuotes = false
     for (let i = 0; i < line.length; i += 1) {
       const ch = line[i]
+      if (ch === undefined) continue
       if (ch === '"') {
         if (inQuotes && line[i + 1] === '"') {
           current += '"'
@@ -251,13 +256,14 @@ function parseDelimitedToMarkdown(raw: string, delimiter: ',' | '\t'): string {
     cells.push(current.trim())
     rows.push(cells)
   }
-  if (rows.length === 0) return ''
+  const firstRow = rows[0]
+  if (firstRow === undefined) return ''
   const colCount = Math.max(...rows.map(r => r.length))
   const padRow = (r: readonly string[]): string => (
     `| ${Array.from({ length: colCount }, (_, idx) => (r[idx] ?? '').replaceAll('|', '\\|')).join(' | ')} |`
   )
   const out = [
-    padRow(rows[0]!),
+    padRow(firstRow),
     `| ${Array.from({ length: colCount }, () => '---').join(' | ')} |`,
     ...rows.slice(1).map(padRow),
   ]
@@ -363,7 +369,9 @@ async function ocrScannedPdf(absolutePath: string): Promise<{ text: string; note
 
     const pageTexts: string[] = []
     for (let i = 0; i < pageFiles.length; i += 1) {
-      const imgPath = join(workDir, pageFiles[i]!)
+      const pageFile = pageFiles[i]
+      if (pageFile === undefined) continue
+      const imgPath = join(workDir, pageFile)
       const { stdout } = await execFileAsync('tesseract', [imgPath, 'stdout', '-l', lang], {
         maxBuffer: 25 * 1024 * 1024,
         timeout: 60_000,

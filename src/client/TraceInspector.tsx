@@ -49,8 +49,9 @@ function computeLineDiff(beforeText: string, afterText: string): readonly LineDi
   const n = b.length
   const dp: number[][] = Array.from({ length: m + 1 }, () => new Array<number>(n + 1).fill(0))
   for (let i = m - 1; i >= 0; i -= 1) {
-    const row = dp[i]!
-    const nextRow = dp[i + 1]!
+    const row = dp[i]
+    const nextRow = dp[i + 1]
+    if (row === undefined || nextRow === undefined) continue
     for (let j = n - 1; j >= 0; j -= 1) {
       row[j] = a[i] === b[j]
         ? (nextRow[j + 1] ?? 0) + 1
@@ -61,24 +62,26 @@ function computeLineDiff(beforeText: string, afterText: string): readonly LineDi
   let i = 0
   let j = 0
   while (i < m && j < n) {
-    if (a[i] === b[j]) {
-      out.push({ kind: 'same', text: a[i]! })
+    const lineA = a[i] ?? ''
+    const lineB = b[j] ?? ''
+    if (lineA === lineB) {
+      out.push({ kind: 'same', text: lineA })
       i += 1
       j += 1
     } else if ((dp[i + 1]?.[j] ?? 0) >= (dp[i]?.[j + 1] ?? 0)) {
-      out.push({ kind: 'del', text: a[i]! })
+      out.push({ kind: 'del', text: lineA })
       i += 1
     } else {
-      out.push({ kind: 'add', text: b[j]! })
+      out.push({ kind: 'add', text: lineB })
       j += 1
     }
   }
   while (i < m) {
-    out.push({ kind: 'del', text: a[i]! })
+    out.push({ kind: 'del', text: a[i] ?? '' })
     i += 1
   }
   while (j < n) {
-    out.push({ kind: 'add', text: b[j]! })
+    out.push({ kind: 'add', text: b[j] ?? '' })
     j += 1
   }
   return out

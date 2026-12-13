@@ -6,7 +6,6 @@
  */
 
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
-import type { ModelSelectionProjection } from '@deepseek-ai/dsh-agent/types'
 import type {} from '@deepseek-ai/dsh-api-session-controller/client'
 import type {} from '@deepseek-ai/dsh-api-workspace-controller/client'
 import type { ConnectionHandle } from '@deepseek-ai/dsh-client-connection/client'
@@ -42,7 +41,7 @@ function readSelectedSessionModel(ctx: ClientContext): { provider: string; model
   const sessions = ctx.sessions
   const list = sessions.list.getSnapshot()
   for (const id of list.ids) {
-    const projected = list.projectionsBySession[id]?.values.modelSelection as ModelSelectionProjection | undefined
+    const projected = list.projectionsBySession[id]?.values.modelSelection
     const selection = projected?.next ?? projected?.lastUsed ?? null
     if (selection !== null && selection.provider.length > 0 && selection.model.length > 0) {
       return { provider: selection.provider, model: selection.model }

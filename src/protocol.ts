@@ -50,11 +50,11 @@ export const workflowNodeInstanceSchema = z.object({
   type: z.string().min(1),
   label: z.string().optional(),
   position: z.object({
-    x: z.number().finite(),
-    y: z.number().finite(),
+    x: z.number(),
+    y: z.number(),
   }),
-  width: z.number().finite().positive().optional(),
-  height: z.number().finite().positive().optional(),
+  width: z.number().positive().optional(),
+  height: z.number().positive().optional(),
   params: z.record(z.string(), z.unknown()),
 })
 

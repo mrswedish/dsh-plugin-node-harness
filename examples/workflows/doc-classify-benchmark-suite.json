@@ -48,9 +48,8 @@
       },
       "width": 480,
       "params": {
-        "displayMode": "markdown",
-        "title": "3-Trial Benchmark Resultat",
-        "maxHeightPx": 420
+        "renderMode": "markdown",
+        "caption": "3-Trial Benchmark Resultat"
       }
     },
     {

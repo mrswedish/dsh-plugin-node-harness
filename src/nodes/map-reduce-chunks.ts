@@ -43,11 +43,14 @@ function extractChunks(chunksInput: unknown, textInput: unknown): ChunkEntry[] {
   if (Array.isArray(chunksInput)) {
     const list: ChunkEntry[] = []
     for (let i = 0; i < chunksInput.length; i += 1) {
-      const item = chunksInput[i]
+      const item: unknown = chunksInput[i]
       if (typeof item === 'string') {
         list.push({ index: i, text: item })
-      } else if (typeof item === 'object' && item !== null && 'text' in item && typeof item.text === 'string') {
-        list.push({ index: i, text: item.text })
+      } else if (typeof item === 'object' && item !== null && 'text' in item) {
+        const candidate = (item as { readonly text?: unknown }).text
+        if (typeof candidate === 'string') {
+          list.push({ index: i, text: candidate })
+        }
       }
     }
     if (list.length > 0) return list

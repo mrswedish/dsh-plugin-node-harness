@@ -148,9 +148,7 @@ export function WorkspacePickerModal({
       void loadDir(entry.path, false)
       return
     }
-    if (mode === 'file') {
-      onSelect(entry.path)
-    } else if (mode === 'save-file') {
+    if (mode === 'file' || mode === 'save-file') {
       onSelect(entry.path)
     }
   }

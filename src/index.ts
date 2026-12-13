@@ -75,17 +75,22 @@ interface ActiveRunEntry {
   promise: Promise<LiveRunState>
 }
 
+function readRecordProp(obj: unknown, key: string): unknown {
+  if (typeof obj !== 'object' || obj === null || Array.isArray(obj)) return undefined
+  for (const [k, v] of Object.entries(obj)) {
+    if (k === key) return v
+  }
+  return undefined
+}
+
 /** Resolve an Ollama provider's base URL from `ctx.settings` (if configured under `llm-pi-ai`). */
 function resolveOllamaBaseUrl(ctx: Context, provider: string): string | undefined {
   const settings = ctx.get('settings')
   if (settings === undefined) return undefined
   const section = settings.describe({ redactSecrets: true }).find(item => item.ns === 'llm-pi-ai')?.value
-  if (typeof section !== 'object' || section === null) return undefined
-  const providers = Reflect.get(section, 'providers')
-  if (typeof providers !== 'object' || providers === null) return undefined
-  const profile = Reflect.get(providers, provider)
-  if (typeof profile !== 'object' || profile === null) return undefined
-  const baseURL = Reflect.get(profile, 'baseURL')
+  const providers = readRecordProp(section, 'providers')
+  const profile = readRecordProp(providers, provider)
+  const baseURL = readRecordProp(profile, 'baseURL')
   if (typeof baseURL !== 'string' || baseURL.trim().length === 0) return undefined
   const lower = baseURL.toLowerCase()
   if (provider.toLowerCase().includes('ollama') || lower.includes(':11434')) {
@@ -658,8 +663,8 @@ export class NodeHarnessService extends Service {
     if (requested !== undefined && requested.trim().length > 0) {
       return requested.trim()
     }
-    const workspaces = this.ctx.get('workspaces')
-    if (workspaces !== undefined) {
+    const workspaces = this.ctx.get('workspaces') as { list?: () => readonly { readonly path: string }[] } | undefined
+    if (workspaces !== undefined && typeof workspaces.list === 'function') {
       const list = workspaces.list()
       const first = list[0]
       if (first !== undefined && first.path.length > 0) {

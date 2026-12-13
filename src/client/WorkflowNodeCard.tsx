@@ -4,7 +4,7 @@
  * `fail`, `skipped`), color-coded typed input/output ports, and inline widgets.
  */
 
-import { memo, useState, type ChangeEvent, type ReactNode } from 'react'
+import { memo, useEffect, useState, type ChangeEvent, type ReactNode } from 'react'
 import { Handle, NodeResizer, Position, type Node, type NodeProps } from '@xyflow/react'
 import type {
   ModelCatalogOption,
@@ -38,6 +38,8 @@ export interface CanvasNodeData extends Record<string, unknown> {
   readonly onParamChange: (nodeId: string, key: string, value: unknown) => void
   readonly onOpenPathPicker: (nodeId: string, key: string, mode: 'file' | 'folder' | 'save-file', currentValue: string) => void
   readonly onRename: (nodeId: string, nextLabel: string) => void
+  readonly editingTitleRequest?: boolean
+  readonly onRenameRequestConsumed?: () => void
   readonly onDelete: (nodeId: string) => void
   readonly onInspect: (nodeId: string) => void
 }
@@ -201,7 +203,7 @@ function renderWidget(
             onChange(nodeId, widget.key, event.target.value)
           }}
         >
-          <option value="">{`Inherit active (${activeLabel})`}</option>
+          <option value="">{translateUi(lang, 'inheritActiveModel', { model: activeLabel })}</option>
           {availableModels.map((entry) => {
             const route = `${entry.provider}/${entry.model}`
             return (
@@ -349,12 +351,22 @@ export const WorkflowNodeCard = memo(function WorkflowNodeCard({ id, data, selec
     onParamChange,
     onOpenPathPicker,
     onRename,
+    editingTitleRequest,
+    onRenameRequestConsumed,
     onDelete,
     onInspect,
   } = data
   const [advancedOpen, setAdvancedOpen] = useState(false)
   const [editingTitle, setEditingTitle] = useState(false)
   const [draftTitle, setDraftTitle] = useState(label)
+
+  useEffect(() => {
+    if (editingTitleRequest === true) {
+      setDraftTitle(label)
+      setEditingTitle(true)
+      onRenameRequestConsumed?.()
+    }
+  }, [editingTitleRequest, label, onRenameRequestConsumed])
 
   const commitTitle = (): void => {
     setEditingTitle(false)

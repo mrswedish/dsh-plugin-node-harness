@@ -123,7 +123,8 @@ export const metaTraceAnalyzerNode: NodeDefinition = {
           ? ft.failedFields.filter((f): f is string => typeof f === 'string')
           : []
         if (ftFailedFields.length > 0) {
-          allErrors.push(`Failed fields on ${String(ft.caseId ?? ftRunId)}: ${ftFailedFields.join(', ')}`)
+          const caseLabel = typeof ft.caseId === 'string' && ft.caseId.length > 0 ? ft.caseId : ftRunId
+          allErrors.push(`Failed fields on ${caseLabel}: ${ftFailedFields.join(', ')}`)
         }
         if (typeof ft.error === 'string' && ft.error.length > 0) {
           allErrors.push(ft.error)

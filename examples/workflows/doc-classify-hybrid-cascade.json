@@ -161,9 +161,11 @@
         "y": 660
       },
       "params": {
-        "decision": "pending_review",
-        "reviewerNotes": "Kräver manuell granskning pga låg konfidens eller hög säkerhetsrisk.",
-        "checkpointTitle": "Manuell klassificeringskontroll"
+        "decision": "pending",
+        "reviewerNote": "Kräver manuell granskning pga låg konfidens eller hög säkerhetsrisk.",
+        "autoApproveAboveScore": false,
+        "autoApproveThreshold": 0.92,
+        "editedOverride": ""
       }
     },
     {
@@ -202,9 +204,8 @@
         "y": 120
       },
       "params": {
-        "displayMode": "json",
-        "title": "Hybrid Cascade Resultat",
-        "maxHeightPx": 320
+        "renderMode": "json",
+        "caption": "Hybrid Cascade Resultat"
       }
     }
   ],
@@ -298,7 +299,7 @@
       "source": "decision_gate",
       "sourceHandle": "human_review",
       "target": "human_checkpoint",
-      "targetHandle": "validation"
+      "targetHandle": "content"
     },
     {
       "id": "hc_14",

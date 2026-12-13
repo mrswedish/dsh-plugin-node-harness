@@ -536,8 +536,9 @@ export class WorkflowEngine {
             hasEvalMetrics = true
           }
         }
-        if (definition.category === 'Output' && outcome.outputs.result !== undefined) {
-          finalOutput = outcome.outputs.result
+        if (definition.category === 'Output') {
+          const delivered = outcome.outputs.result ?? outcome.outputs.passthrough
+          if (delivered !== undefined) finalOutput = delivered
         }
 
         const traceRecord: NodeTraceRecord = {

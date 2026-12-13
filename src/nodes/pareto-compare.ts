@@ -486,7 +486,8 @@ export const paretoCompareNode: NodeDefinition = {
     // =========================================================================
     // MODE 2: `workflow_ab` (End-to-End Pareto Comparison of 2 Workflows / Models)
     // =========================================================================
-    if (context.runSubWorkflow === undefined) {
+    const runSubWorkflow = context.runSubWorkflow
+    if (runSubWorkflow === undefined) {
       throw new Error('WorkflowEngine sub-workflow hook is required for workflow_ab comparison.')
     }
 
@@ -520,7 +521,8 @@ export const paretoCompareNode: NodeDefinition = {
       const latencies: number[] = []
 
       for (let i = 0; i < cases.length; i += 1) {
-        const testCase = cases[i]!
+        const testCase = cases[i]
+        if (testCase === undefined) continue
         for (let t = 1; t <= trialsPerCase; t += 1) {
           context.emitStream({
             phase: 'generating',
@@ -530,7 +532,7 @@ export const paretoCompareNode: NodeDefinition = {
             reasoningText: `Pareto eval: ${name}`,
             responseText: `${name}: case ${String(i + 1)}/${String(cases.length)} (${testCase.id}) trial ${String(t)}/${String(trialsPerCase)}…`,
           })
-          const subRun = await context.runSubWorkflow!(wf, {
+          const subRun = await runSubWorkflow(wf, {
             runId: `${context.runId}_${slugify(name)}_${slugify(testCase.id)}_t${String(t)}`,
             inputText: testCase.input,
             ...(testCase.metadata !== undefined ? { inputMetadata: testCase.metadata } : {}),

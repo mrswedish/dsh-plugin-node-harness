@@ -172,9 +172,8 @@
         "y": 180
       },
       "params": {
-        "displayMode": "json",
-        "title": "Landad dokumentklassificering",
-        "maxHeightPx": 320
+        "renderMode": "json",
+        "caption": "Landad dokumentklassificering"
       }
     }
   ],

@@ -228,7 +228,7 @@ export async function embedTextsWithCache(options: {
     throw new Error('Embedding runtime hook (`context.callEmbedding`) is unavailable in this execution context.')
   }
 
-  let cacheEntries: Record<string, readonly number[]> = {}
+  const cacheEntries: Record<string, readonly number[]> = {}
   if (options.useDiskCache && options.cachePath !== undefined && options.cachePath.length > 0) {
     try {
       const loaded = await options.context.readWorkspaceFile(options.cachePath)
@@ -249,7 +249,7 @@ export async function embedTextsWithCache(options: {
   const missingTexts: string[] = []
   const missingIndices: number[] = []
   const missingKeys: string[] = []
-  const resolved: (readonly number[] | undefined)[] = new Array(options.texts.length).fill(undefined)
+  const resolved: (readonly number[] | undefined)[] = Array.from({ length: options.texts.length }, () => undefined)
 
   let cacheHits = 0
   for (let i = 0; i < options.texts.length; i += 1) {
@@ -351,10 +351,11 @@ export function classifyFromEmbeddings(options: {
     }
   }
 
-  const neighborSims = labeledIndices.map((idx) => {
-    const ex = options.examples[idx]!
+  const neighborSims = labeledIndices.flatMap((idx) => {
+    const ex = options.examples[idx]
+    if (ex === undefined || ex.label === undefined) return []
     const sim = denseCosine(options.queryVector, options.exampleVectors[idx] ?? [])
-    return { idx, id: ex.id, title: ex.title, label: ex.label!, similarity: sim }
+    return [{ idx, id: ex.id, title: ex.title, label: ex.label, similarity: sim }]
   }).sort((a, b) => b.similarity - a.similarity)
 
   const topK = neighborSims.slice(0, Math.max(1, options.kNeighbors))

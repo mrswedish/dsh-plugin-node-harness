@@ -127,7 +127,7 @@ describe('gate.pii_redactor & flow.for_each_file', () => {
     expect(llmPrompt.match(/\[PERSONNUMMER_1\]/gu)?.length).toBe(2)
 
     // Verify local restore put every original value back cleanly!
-    const finalText = String(res.summary?.finalOutput ?? '')
+    const finalText = typeof res.summary?.finalOutput === 'string' ? res.summary.finalOutput : JSON.stringify(res.summary?.finalOutput ?? '')
     expect(finalText).toContain('19850614-1234')
     expect(finalText).toContain('anna.andersson@kommun.se')
     expect(finalText).toContain('070-123 45 67')
@@ -242,7 +242,7 @@ describe('gate.pii_redactor & flow.for_each_file', () => {
     })
 
     expect(result.status).toBe('success')
-    const report = String(result.summary?.finalOutput ?? '')
+    const report = typeof result.summary?.finalOutput === 'string' ? result.summary.finalOutput : JSON.stringify(result.summary?.finalOutput ?? '')
     expect(report).toContain('docs/01_avtal.md')
     expect(report).toContain('docs/02_apt.md')
     expect(report).toContain('Avtal')

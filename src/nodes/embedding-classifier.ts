@@ -174,7 +174,7 @@ export const embeddingClassifierNode: NodeDefinition = {
       const nearest = examples.map((ex, i) => ({
         id: ex.id,
         title: ex.title,
-        label: ex.label!,
+        label: ex.label ?? '',
         similarity: tfidf.scores[i] ?? 0,
       })).sort((a, b) => b.similarity - a.similarity)
       for (const item of nearest) {

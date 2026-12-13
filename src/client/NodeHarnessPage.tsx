@@ -218,7 +218,7 @@ export function NodeHarnessPage({
   const colorScheme = useTheme(snapshot => snapshot.active.colorScheme)
   const state = useHarness(snapshot => snapshot)
   const fileInputRef = useRef<HTMLInputElement | null>(null)
-  const flowRef = useRef<ReactFlowInstance<CanvasNode, Edge> | null>(null)
+  const flowRef = useRef<ReactFlowInstance<CanvasNode> | null>(null)
   const edgeReconnectSuccessful = useRef(true)
 
   const [lang, setLang] = useState<NodeHarnessUiLang>(readInitialLang)
@@ -231,6 +231,7 @@ export function NodeHarnessPage({
   const [saveAsName, setSaveAsName] = useState('')
   const [exportModalOpen, setExportModalOpen] = useState(false)
   const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null)
+  const [requestRenameId, setRequestRenameId] = useState<string | null>(null)
   const [measuredDims, setMeasuredDims] = useState<Record<string, { readonly width: number; readonly height: number }>>({})
   const [pathPicker, setPathPicker] = useState<{
     readonly nodeId: string
@@ -270,6 +271,10 @@ export function NodeHarnessPage({
     for (const def of state.nodeDefinitions) map.set(def.type, def)
     return map
   }, [state.nodeDefinitions])
+
+  const clearRenameRequest = useCallback((): void => {
+    setRequestRenameId(null)
+  }, [])
 
   const handleInspectNode = useCallback((nodeId: string): void => {
     selectNode(nodeId)
@@ -324,6 +329,8 @@ export function NodeHarnessPage({
           onParamChange: updateNodeParam,
           onOpenPathPicker: handleOpenPathPicker,
           onRename: renameNode,
+          editingTitleRequest: requestRenameId === node.id,
+          onRenameRequestConsumed: clearRenameRequest,
           onDelete: deleteNode,
           onInspect: handleInspectNode,
         },
@@ -342,6 +349,8 @@ export function NodeHarnessPage({
     updateNodeParam,
     handleOpenPathPicker,
     renameNode,
+    requestRenameId,
+    clearRenameRequest,
     deleteNode,
     handleInspectNode,
   ])
@@ -952,7 +961,7 @@ export function NodeHarnessPage({
             if (contextMenu !== null) setContextMenu(null)
           }}
         >
-          <ReactFlow<CanvasNode, Edge>
+          <ReactFlow<CanvasNode>
             nodes={flowNodes}
             edges={flowEdges}
             nodeTypes={NODE_TYPES}
@@ -1040,6 +1049,16 @@ export function NodeHarnessPage({
                     }}
                   >
                     {ui('inspectNode')}
+                  </button>
+                  <button
+                    type="button"
+                    className={css.contextMenuItem}
+                    onClick={() => {
+                      setRequestRenameId(contextMenu.nodeId)
+                      setContextMenu(null)
+                    }}
+                  >
+                    {ui('renameNode')}
                   </button>
                   <button
                     type="button"

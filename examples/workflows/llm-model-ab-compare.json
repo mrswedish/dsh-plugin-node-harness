@@ -140,9 +140,8 @@
       },
       "width": 460,
       "params": {
-        "displayMode": "markdown",
-        "title": "Modell A vs Modell B",
-        "maxHeightPx": 400
+        "renderMode": "markdown",
+        "caption": "Modell A vs Modell B"
       }
     }
   ],

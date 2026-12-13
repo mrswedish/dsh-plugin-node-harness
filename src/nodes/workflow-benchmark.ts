@@ -264,8 +264,8 @@ export function valuesMatchGroundTruth(expected: unknown, actual: unknown): bool
     if (typeof actual === 'boolean') return actual === expected
     if (typeof actual === 'string') {
       const norm = normalizeString(actual)
-      if (norm === 'true' || norm === 'ja' || norm === 'yes') return expected === true
-      if (norm === 'false' || norm === 'nej' || norm === 'no') return expected === false
+      if (norm === 'true' || norm === 'ja' || norm === 'yes') return expected
+      if (norm === 'false' || norm === 'nej' || norm === 'no') return !expected
     }
     return false
   }
@@ -290,7 +290,7 @@ export function valuesMatchGroundTruth(expected: unknown, actual: unknown): bool
   }
   if (Array.isArray(expected)) {
     if (!Array.isArray(actual) || actual.length !== expected.length) return false
-    const unmatched = [...actual]
+    const unmatched: unknown[] = [...(actual as readonly unknown[])]
     for (const expItem of expected) {
       const idx = unmatched.findIndex(actItem => valuesMatchGroundTruth(expItem, actItem))
       if (idx < 0) return false

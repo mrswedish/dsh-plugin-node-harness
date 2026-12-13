@@ -49,9 +49,8 @@
       },
       "width": 560,
       "params": {
-        "displayMode": "markdown",
-        "title": "Embedding-jämförelse på svenska dokument",
-        "maxHeightPx": 480
+        "renderMode": "markdown",
+        "caption": "Embedding-jämförelse på svenska dokument"
       }
     }
   ],

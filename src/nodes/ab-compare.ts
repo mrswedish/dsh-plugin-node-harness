@@ -17,7 +17,7 @@ function asText(value: unknown): string {
   try {
     return JSON.stringify(value, null, 2)
   } catch {
-    return String(value)
+    return typeof value === 'symbol' ? value.toString() : '[unserializable]'
   }
 }
 
