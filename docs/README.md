@@ -8,6 +8,7 @@ Welcome to the documentation for **Node Harness**, the visual AI workflow engine
 
 | Area | English | Svenska |
 |---|---|---|
+| **Project Overview** | [English README](../README.md) | [Svensk README](../README.sv.md) |
 | **In-app Help** | Click **`?`** on any node card on the canvas (or open the **Help** tab in Trace Inspector) | Klicka på **`?`** direkt på valfri nod i canvasen (eller fliken **Hjälp** i Trace Inspector) |
 | **Node Reference (All 31 Nodes)** | [English Node Reference (7 categories)](./nodes/en/README.md) | [Svensk Nodreferens (7 kategorier)](./nodes/sv/README.md) |
 | **File Formats & JSON Guide** | [Why JSON vs CSV vs MD vs TSV?](./file-formats.md) | [Varför JSON, CSV, MD eller TSV?](./file-formats.sv.md) |

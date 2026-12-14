@@ -1,5 +1,7 @@
 # Node Harness (`@deepseek-ai/dsh-plugin-node-harness`)
 
+> 🇸🇪 **[Läs på svenska (README.sv.md)](README.sv.md)** · 📚 **[Documentation Hub (`docs/`)](docs/README.md)** · 🧩 **[Node Reference (EN)](docs/nodes/en/README.md)** · 🩺 **[Klinisk Testbädd (SV)](docs/workflows/sv/klinisk-oversikt.md)**
+
 **A ComfyUI-inspired visual node workflow engine, Meta-Harness optimization studio, and Swedish Clinical AI Evaluation Testbed built as a standalone Cordis plugin for [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness).**
 
 Design, inspect, debug, and empirically benchmark multi-step AI pipelines directly inside DeepSeek Harness Web & Desktop — with **zero modifications to DeepSeek Harness core** and **zero black boxes**.
