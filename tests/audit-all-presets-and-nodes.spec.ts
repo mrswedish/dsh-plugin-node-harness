@@ -1,10 +1,10 @@
 /**
  * Comprehensive verification suite covering:
- * 1. Structural integrity across all 11 built-in workflows, all 30 registered nodes,
+ * 1. Structural integrity across all 12 built-in workflows, all 31 registered nodes,
  *    every port connection, every widget parameter key/select option, and EN/SV i18n parity.
- * 2. End-to-end execution of ALL 11 `BUILTIN_WORKFLOWS` (including both Auto-Accept
+ * 2. End-to-end execution of ALL 12 `BUILTIN_WORKFLOWS` (including both Auto-Accept
  *    and Human-Review paths on `doc-classify-hybrid-cascade`).
- * 3. Direct runtime verification of ALL 30 registered node types in `NodeRegistry`.
+ * 3. Direct runtime verification of ALL 31 registered node types in `NodeRegistry`.
  */
 
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
@@ -162,7 +162,7 @@ function createHooks(
   }
 }
 
-describe('Comprehensive Audit: All 11 Presets & All 30 Nodes', () => {
+describe('Comprehensive Audit: All 12 Presets & All 31 Nodes', () => {
   const tempDirs: string[] = []
 
   afterEach(async () => {
@@ -171,10 +171,10 @@ describe('Comprehensive Audit: All 11 Presets & All 30 Nodes', () => {
     }
   })
 
-  it('validates zero dead i18n keys, zero unknown params, valid port wiring, and valid DAGs across all 11 built-in presets', async () => {
+  it('validates zero dead i18n keys, zero unknown params, valid port wiring, and valid DAGs across all 12 built-in presets', async () => {
     const registry = createDefaultNodeRegistry()
     const defs = registry.list()
-    expect(defs.length).toBe(30)
+    expect(defs.length).toBe(31)
 
     // 1. i18n completeness and zero orphan keys (read client locales without mixing TS compiler faces)
     const testDir = dirname(fileURLToPath(import.meta.url))
@@ -195,7 +195,7 @@ describe('Comprehensive Audit: All 11 Presets & All 30 Nodes', () => {
     for (const key of svKeys) expect(registry.get(key)).toBeDefined()
 
     // 2. Every preset node, param key, select option, edge port, and DAG topology is 100% valid
-    expect(BUILTIN_WORKFLOWS.length).toBe(11)
+    expect(BUILTIN_WORKFLOWS.length).toBe(12)
     for (const wf of BUILTIN_WORKFLOWS) {
       expect(() => topologicalOrder(wf.nodes, wf.edges)).not.toThrow()
       const nodeMap = new Map(wf.nodes.map(n => [n.id, n]))
@@ -231,7 +231,7 @@ describe('Comprehensive Audit: All 11 Presets & All 30 Nodes', () => {
     }
   })
 
-  it('executes every single one of the 11 built-in workflows AND all 30 registered node types cleanly', async () => {
+  it('executes every single one of the 12 built-in workflows AND all 31 registered node types cleanly', async () => {
     const root = await mkdtemp(join(tmpdir(), 'dsh-audit-all-'))
     tempDirs.push(root)
 
@@ -242,10 +242,10 @@ describe('Comprehensive Audit: All 11 Presets & All 30 Nodes', () => {
     const executedTypes = new Set<string>()
     const hooks = createHooks(storage, root, executedTypes)
 
-    // 1. Run ALL 9 built-in presets end-to-end!
+    // 1. Run ALL 12 built-in presets end-to-end!
     for (const preset of BUILTIN_WORKFLOWS) {
       let wf: WorkflowDocument = preset
-      if (preset.id === 'doc-classify-benchmark-suite') {
+      if (preset.id === 'doc-classify-benchmark-suite' || preset.id === 'sv-clinical-benchmark-suite') {
         // Cap benchmark iterations in unit test while exercising full target workflow execution.
         wf = {
           ...preset,
@@ -318,7 +318,7 @@ describe('Comprehensive Audit: All 11 Presets & All 30 Nodes', () => {
       manifest: {
         name: 'Audit Remaining Nodes',
         version: '1.0.0',
-        description: 'Exercises remaining nodes so all 30 node types are tested live.',
+        description: 'Exercises remaining nodes so all 31 node types are tested live.',
         author: 'audit',
         updatedAt: new Date().toISOString(),
         targetModel: { optimizedForModel: 'any', compatibleFamilies: [], optimizationNotes: '' },
@@ -424,10 +424,10 @@ describe('Comprehensive Audit: All 11 Presets & All 30 Nodes', () => {
     const repairRes = await engine.execute(repairWf, hooks)
     expect(repairRes.nodeStatuses.repair_r).toBe('success')
 
-    // Assert EVERY SINGLE ONE of the 30 registered nodes actually ran cleanly!
+    // Assert EVERY SINGLE ONE of the 31 registered nodes actually ran cleanly!
     const allRegisteredTypes = registry.list().map(d => d.type).sort()
     const missingTypes = allRegisteredTypes.filter(t => !executedTypes.has(t))
     expect(missingTypes).toEqual([])
-    expect(executedTypes.size).toBe(30)
+    expect(executedTypes.size).toBe(31)
   })
 })

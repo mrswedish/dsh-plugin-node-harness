@@ -114,6 +114,124 @@ function tryParseJsonObject(value: unknown): Record<string, unknown> | undefined
   }
 }
 
+function detectCsvDelimiter(headerLine: string): ',' | ';' {
+  let commas = 0
+  let semis = 0
+  let inQuotes = false
+  for (const ch of headerLine) {
+    if (ch === '"') inQuotes = !inQuotes
+    else if (!inQuotes && ch === ',') commas += 1
+    else if (!inQuotes && ch === ';') semis += 1
+  }
+  return semis > commas ? ';' : ','
+}
+
+function parseCsvRows(raw: string): string[][] {
+  const clean = raw.replace(/^\uFEFF/u, '')
+  const firstBreak = clean.indexOf('\n')
+  const firstLine = (firstBreak >= 0 ? clean.slice(0, firstBreak) : clean).trim()
+  const delimiter = detectCsvDelimiter(firstLine)
+  const rows: string[][] = []
+  let row: string[] = []
+  let cell = ''
+  let inQuotes = false
+
+  for (let i = 0; i < clean.length; i += 1) {
+    const ch = clean[i]
+    if (ch === undefined) continue
+    if (inQuotes) {
+      if (ch === '"') {
+        if (clean[i + 1] === '"') {
+          cell += '"'
+          i += 1
+        } else {
+          inQuotes = false
+        }
+      } else {
+        cell += ch
+      }
+      continue
+    }
+    if (ch === '"') {
+      inQuotes = true
+    } else if (ch === delimiter) {
+      row.push(cell.trim())
+      cell = ''
+    } else if (ch === '\r') {
+      // Ignore CR before LF.
+    } else if (ch === '\n') {
+      row.push(cell.trim())
+      if (row.some(col => col.length > 0)) rows.push(row)
+      row = []
+      cell = ''
+    } else {
+      cell += ch
+    }
+  }
+  row.push(cell.trim())
+  if (row.some(col => col.length > 0)) rows.push(row)
+  return rows
+}
+
+function parseCsvDataset(raw: string): unknown[] {
+  const rows = parseCsvRows(raw)
+  if (rows.length < 2) return []
+  const headers = (rows[0] ?? []).map(h => h.trim())
+  const objects: Record<string, unknown>[] = []
+
+  for (let r = 1; r < rows.length; r += 1) {
+    const cells = rows[r] ?? []
+    const rowMap = new Map<string, string>()
+    for (let c = 0; c < headers.length; c += 1) {
+      const h = headers[c]
+      if (h !== undefined && h.length > 0) {
+        rowMap.set(h, (cells[c] ?? '').trim())
+      }
+    }
+
+    const id = rowMap.get('id') || `case_${String(r)}`
+    const title = rowMap.get('title') ?? ''
+    const specialty = rowMap.get('specialty') ?? ''
+    const filePath = rowMap.get('caseFile') || rowMap.get('filePath') || ''
+    const input = rowMap.get('input') ?? ''
+
+    const expected: Record<string, unknown> = {}
+    const icd = rowMap.get('expectedIcd10Se') || rowMap.get('primaryIcd10Se') || ''
+    if (icd.length > 0) expected.primaryIcd10Se = icd
+    const triage = rowMap.get('expectedTriage') || rowMap.get('triageLevel') || ''
+    if (triage.length > 0) expected.triageLevel = triage
+
+    const reqKw = rowMap.get('requiredKeywords') ?? ''
+    if (reqKw.length > 0) {
+      expected.requiredKeywords = reqKw.split(';').map(s => s.trim()).filter(Boolean)
+    }
+    const redKw = rowMap.get('redFlagsKeywords') ?? ''
+    if (redKw.length > 0) {
+      expected.redFlagsKeywords = redKw.split(';').map(s => s.trim()).filter(Boolean)
+    }
+
+    for (const [colName, colVal] of rowMap) {
+      if (colName.startsWith('expected.') && colVal.length > 0) {
+        const key = colName.slice('expected.'.length).trim()
+        if (key.length > 0) expected[key] = colVal
+      }
+    }
+
+    const metadata: Record<string, unknown> = {}
+    if (title.length > 0) metadata.title = title
+    if (specialty.length > 0) metadata.specialty = specialty
+
+    objects.push({
+      id,
+      input,
+      ...(filePath.length > 0 ? { filePath } : {}),
+      ...(Object.keys(metadata).length > 0 ? { metadata } : {}),
+      expected,
+    })
+  }
+  return objects
+}
+
 function parseBenchmarkDataset(raw: unknown): BenchmarkCase[] {
   let items: unknown[] = []
   if (Array.isArray(raw)) {
@@ -124,12 +242,14 @@ function parseBenchmarkDataset(raw: unknown): BenchmarkCase[] {
     if (trimmed.startsWith('[')) {
       const parsed: unknown = JSON.parse(trimmed)
       items = Array.isArray(parsed) ? parsed : []
-    } else {
+    } else if (trimmed.startsWith('{')) {
       items = trimmed
         .split('\n')
         .map(line => line.trim())
         .filter(line => line.length > 0 && !line.startsWith('//'))
         .map(line => JSON.parse(line) as unknown)
+    } else {
+      items = parseCsvDataset(trimmed)
     }
   } else {
     return []
@@ -712,6 +832,7 @@ export const workflowBenchmarkNode: NodeDefinition = {
         .join(', ')
       return {
         id: testCase.id,
+        title: typeof testCase.metadata?.title === 'string' ? testCase.metadata.title : '',
         passedTrials: passed,
         totalTrials: trials.length,
         stability: passed === trials.length ? 'stable_pass' : passed === 0 ? 'stable_fail' : 'flaky',
@@ -834,6 +955,19 @@ export const workflowBenchmarkNode: NodeDefinition = {
       )
     }
 
+    const icdStat = fieldAccuracy.primaryIcd10Se
+    const triageStat = fieldAccuracy.triageLevel
+    if (icdStat !== undefined || triageStat !== undefined) {
+      reportLines.push(
+        '',
+        '## Klinisk sammanfattning för vårdgranskare',
+        '',
+        ...(icdStat !== undefined ? [`- **Rätt svensk ICD-10-SE-diagnoskod:** **${formatPct(icdStat.accuracy)}** (${String(icdStat.matched)}/${String(icdStat.total)} bedömningar)`] : []),
+        ...(triageStat !== undefined ? [`- **Rätt prioriteringsnivå (triage):** **${formatPct(triageStat.accuracy)}** (${String(triageStat.matched)}/${String(triageStat.total)} bedömningar)`] : []),
+        `- **Helt godkända bedömningar (kod + triage + nyckelord):** **${formatPct(allPassRate)}** (${String(allPassCount)}/${String(totalTrials)})`,
+      )
+    }
+
     reportLines.push(
       '',
       '## Resultat per testfall & trial-stabilitet',
@@ -841,7 +975,7 @@ export const workflowBenchmarkNode: NodeDefinition = {
       '| Fall | Pass (Trials) | Stabilitet | Fältträff | Snitt-tokens | Snitt-tid | Felande fält |',
       '|---|---|---|---:|---:|---:|---|',
       ...perCaseSummary.map(c => (
-        `| ${c.id} | ${String(c.passedTrials)}/${String(c.totalTrials)} | ${c.stability} | ${formatPct(c.criterionPassRate)} | ${String(c.meanTokens)} | ${String(c.meanLatencyMs)} ms | ${c.failedSummary || '—'} |`
+        `| ${c.title.length > 0 ? `${c.id} (${c.title})` : c.id} | ${String(c.passedTrials)}/${String(c.totalTrials)} | ${c.stability} | ${formatPct(c.criterionPassRate)} | ${String(c.meanTokens)} | ${String(c.meanLatencyMs)} ms | ${c.failedSummary || '—'} |`
       )),
       '',
       '## Träffsäkerhet per fält (0 LLM-tokens)',

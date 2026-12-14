@@ -1,6 +1,6 @@
 /**
  * Typed Node Registry for `@deepseek-ai/dsh-plugin-node-harness`.
- * Registers all 30 Step-1, Meta-Harness, embedding, decision-cascade, clinical SV, batch, privacy, benchmark, and preview nodes.
+ * Registers all 31 Step-1, Meta-Harness, embedding, decision-cascade, clinical SV, batch, privacy, benchmark, and preview nodes.
  */
 
 import type { NodeDefinition, NodeDefinitionSummary } from './types.ts'
@@ -30,6 +30,7 @@ import { datasetBatchRunnerNode } from './nodes/dataset-batch-runner.ts'
 import { workflowBenchmarkNode } from './nodes/workflow-benchmark.ts'
 import { paretoCompareNode } from './nodes/pareto-compare.ts'
 import { abCompareNode } from './nodes/ab-compare.ts'
+import { clinicalAbReportNode } from './nodes/clinical-ab-report.ts'
 import { exampleHarvesterNode } from './nodes/example-harvester.ts'
 import { metaTraceAnalyzerNode } from './nodes/meta-trace-analyzer.ts'
 import { outputResultViewerNode } from './nodes/output-viewer.ts'
@@ -91,7 +92,7 @@ export class NodeRegistry {
 }
 
 /**
- * Create a registry pre-populated with all 30 Step-1, Meta-Harness, embedding, decision-cascade, clinical SV, benchmark, and preview nodes.
+ * Create a registry pre-populated with all 31 Step-1, Meta-Harness, embedding, decision-cascade, clinical SV, benchmark, and preview nodes.
  * @returns complete default node registry.
  */
 export function createDefaultNodeRegistry(): NodeRegistry {
@@ -122,6 +123,7 @@ export function createDefaultNodeRegistry(): NodeRegistry {
   registry.register(workflowBenchmarkNode)
   registry.register(paretoCompareNode)
   registry.register(abCompareNode)
+  registry.register(clinicalAbReportNode)
   registry.register(exampleHarvesterNode)
   registry.register(metaTraceAnalyzerNode)
   registry.register(outputResultViewerNode)

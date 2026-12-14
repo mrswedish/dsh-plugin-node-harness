@@ -1,0 +1,109 @@
+{
+  "schemaVersion": 1,
+  "id": "sv-clinical-benchmark-suite",
+  "manifest": {
+    "name": "Meta-Harness: Svensk Klinisk 12-falls Benchmark",
+    "version": "1.0.0",
+    "description": "1-klicks utvärdering av hela svenska diagnoskedjan (medgemma2-sv-harness) mot de 12 fiktiva fallen i clinical-scenarios/scenarios.csv. Visar vårdspråklig träffsäkerhet (rätt ICD-10-SE, rätt triage) direkt på canvasen och sparar rapporten till output/klinisk-benchmark-rapport.md.",
+    "author": "DeepSeek Harness Team",
+    "updatedAt": "2026-12-14T14:00:00.000Z",
+    "targetModel": {
+      "optimizedForModel": "medgemma2 vs gemma4 (Aktiv modell)",
+      "compatibleFamilies": [
+        "medgemma2",
+        "gemma4",
+        "deepseek-chat"
+      ],
+      "optimizationNotes": "Välj aktiv modell (t.ex. Gemma 4 eller MedGemma 2) i DeepSeek Harness och klicka Run Workflow. Redigera clinical-scenarios/scenarios.csv och lägg till egna .md-fall i clinical-scenarios/cases/ när som helst."
+    }
+  },
+  "nodes": [
+    {
+      "id": "clin_benchmark",
+      "type": "eval.workflow_benchmark",
+      "label": "12-falls Klinisk Benchmark (3 trials)",
+      "position": {
+        "x": 40,
+        "y": 150
+      },
+      "params": {
+        "targetWorkflowPath": ".dsh-workflows/medgemma2-sv-harness.json",
+        "datasetPath": "clinical-scenarios/scenarios.csv",
+        "trialsPerCase": 3,
+        "outputNodeId": "output_clin",
+        "minPromotionDelta": 1,
+        "inlineDatasetJsonl": "",
+        "baselineMetricsPath": ".dsh-evals/sv_clinical_baseline.json",
+        "saveBaselineOnPromote": true,
+        "maxCases": 20
+      }
+    },
+    {
+      "id": "clin_bench_viewer",
+      "type": "output.rich_viewer",
+      "label": "Klinisk 12-falls Benchmark-rapport",
+      "position": {
+        "x": 480,
+        "y": 20
+      },
+      "width": 500,
+      "params": {
+        "renderMode": "markdown",
+        "caption": "Klinisk 12-falls Benchmark (ICD-10-SE & Triage)"
+      }
+    },
+    {
+      "id": "clin_bench_saver",
+      "type": "output.result_viewer",
+      "label": "Spara Klinisk Benchmark-rapport (.md)",
+      "position": {
+        "x": 480,
+        "y": 390
+      },
+      "params": {
+        "saveToFile": true,
+        "outputPath": "output/klinisk-benchmark-rapport.md",
+        "includeMetadataHeader": false
+      }
+    },
+    {
+      "id": "clin_trace_analyzer",
+      "type": "meta.trace_analyzer",
+      "label": "Meta: Klinisk Felanalys & Promptförslag",
+      "position": {
+        "x": 480,
+        "y": 690
+      },
+      "params": {
+        "targetWorkflowSlug": "medgemma2-sv-harness",
+        "maxRuns": 10,
+        "modelOverride": "",
+        "saveProposalPath": "output/clinical-meta-proposal.md",
+        "reasoningEffort": "inherit"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "scb_1",
+      "source": "clin_benchmark",
+      "sourceHandle": "report",
+      "target": "clin_bench_viewer",
+      "targetHandle": "content"
+    },
+    {
+      "id": "scb_2",
+      "source": "clin_benchmark",
+      "sourceHandle": "report",
+      "target": "clin_bench_saver",
+      "targetHandle": "content"
+    },
+    {
+      "id": "scb_3",
+      "source": "clin_benchmark",
+      "sourceHandle": "failedTraces",
+      "target": "clin_trace_analyzer",
+      "targetHandle": "failedTraces"
+    }
+  ]
+}

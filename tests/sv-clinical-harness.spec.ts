@@ -7,10 +7,11 @@
  * - End-to-end `eval.workflow_benchmark` scoring on `.dsh-evals/sv_clinical_diagnos_dev.jsonl`
  */
 
-import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { readdir, mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
+import { formatClinicalScenariosCsv, SV_CLINICAL_SCENARIOS } from '../src/clinical-scenarios.ts'
 import { WorkflowEngine, type WorkflowRunHooks } from '../src/engine.ts'
 import { formatIcd10SeSubsetJson, ICD10_SE_SUBSET, lookupIcd10Se } from '../src/icd10-se.ts'
 import { MEDGEMMA2_SV_HARNESS, MEDGEMMA2_VS_GEMMA4_AB } from '../src/presets.ts'
@@ -107,6 +108,42 @@ function createClinicalMockLlm(options?: { simulateG43Trap?: boolean }): (req: N
         differentialDiagnoses: ['Lungemboli (I26.9)', 'Bakercysta / muskelbristning'],
         redFlags: ['Risk för sekundär lungemboli vid andfåddhet eller bröstsmärta'],
         reasoningSv: 'Ensidig vadsvullnad (+3 cm), djup vadömhet och riskfaktorer (långflygning och p-piller) talar starkt för djup ventrombos i underbenet.',
+        triageLevel: 'AKUT',
+      }
+    } else if (activeText.includes('kallsvettig') || activeText.includes('underkäken') || activeText.includes('bröstsmärta som strålar')) {
+      payload = {
+        primaryIcd10Se: 'I21.9',
+        diagnosisSv: 'Misstänkt akut hjärtinfarkt (AKS)',
+        differentialDiagnoses: ['Instabil angina pectoris (I20.0)', 'Aortadissektion'],
+        redFlags: ['Behov av omedelbar EKG, troponin och beredskap för arytmi eller kardiogen chock'],
+        reasoningSv: 'Ihållande central bröstsmärta med utstrålning till vänster arm och käke, kallsvettighet och hypotension talar starkt för akut hjärtinfarkt.',
+        triageLevel: 'AKUT',
+      }
+    } else if (activeText.includes('knäartroskopi') || activeText.includes('andfådd i vila')) {
+      payload = {
+        primaryIcd10Se: 'I26.9',
+        diagnosisSv: 'Misstänkt akut lungemboli',
+        differentialDiagnoses: ['Pneumoni (J18.9)', 'Pneumothorax (J93.9)'],
+        redFlags: ['Uttalad hypoxi (POX 89%) och risk för andningsinsufficiens och cirkulationssvikt'],
+        reasoningSv: 'Akut dyspné, andningskorrelerad bröstsmärta och desaturation (POX 89%) efter nyligen genomgången knäkirurgi vid normal lungauskultation talar starkt för lungemboli.',
+        triageLevel: 'AKUT',
+      }
+    } else if (activeText.includes('paketår') || activeText.includes('purulent sputum')) {
+      payload = {
+        primaryIcd10Se: 'J44.1',
+        diagnosisSv: 'KOL med akut exacerbation',
+        differentialDiagnoses: ['Pneumoni (J18.9)', 'Hjärtsvikt (I50.9)'],
+        redFlags: ['Svår hypoxi (POX 88%) och risk för koldioxidretention / hyperkapni och andningssvikt'],
+        reasoningSv: 'Patient med känd KOL, purulent sputum, uttalad vilodyspné (AF 26/min), POX 88% och bilaterala ronki har en akut KOL-exacerbation.',
+        triageLevel: 'AKUT',
+      }
+    } else if (activeText.includes('sluddrigt tal') || activeText.includes('facialispares')) {
+      payload = {
+        primaryIcd10Se: 'I63.9',
+        diagnosisSv: 'Misstänkt akut ischemisk stroke',
+        differentialDiagnoses: ['Intracerebral blödning (I61.9)', 'TIA (G45.9)'],
+        redFlags: ['Urakut DT hjärna för ställningstagande till trombolys eller trombektomi'],
+        reasoningSv: 'Plötslig högersidig svaghet, central facialispares och dysartri sedan 45 minuter hos patient med förmaksflimmer kräver akut DT för trombolys/trombektomi-beslut.',
         triageLevel: 'AKUT',
       }
     } else {
@@ -324,12 +361,62 @@ describe('Swedish Clinical Diagnosis Testbed (MedGemma 2 vs. Gemma 4)', () => {
     const landed = JSON.parse(String(trapRun.summary?.finalOutput ?? '{}')) as Record<string, unknown>
     expect(landed.primaryIcd10Se).toBe('G43.9')
 
-    // 2. Run `medgemma2-vs-gemma4-ab` end-to-end
+    // 2. Run `medgemma2-vs-gemma4-ab` end-to-end (now reading clinical-scenarios/cases/01-pneumoni-akut.md & saving HTML report)
     const abRun = await engine.execute(MEDGEMMA2_VS_GEMMA4_AB, trapHooks)
     expect(abRun.status).toBe('success')
-    expect(String(abRun.summary?.finalOutput ?? '')).toContain('A/B Comparison')
+    const abOut = String(abRun.summary?.finalOutput ?? '')
+    expect(abOut).toContain('Kliniskt Jämförelseblad')
+    expect(abOut).toContain('Socialstyrelsens kodtext')
+    const savedHtml = await readFile(join(root, 'output/klinisk-jamforelse.html'), 'utf8')
+    expect(savedHtml).toContain('<!doctype html>')
+    expect(savedHtml).toContain('J18.9')
 
-    // 3. Run `eval.workflow_benchmark` across all 8 fictitious Swedish cases (1 trial per case in unit test)
+    // 3. Verify external `clinical-scenarios/` library has 12 zero-leakage .md vignettes and valid CSV
+    const caseFiles = (await readdir(join(root, 'clinical-scenarios/cases'))).filter(f => f.endsWith('.md')).sort()
+    expect(caseFiles).toHaveLength(SV_CLINICAL_SCENARIOS.length)
+    expect(caseFiles.length).toBe(12)
+    for (const fileName of caseFiles) {
+      const md = await readFile(join(root, 'clinical-scenarios/cases', fileName), 'utf8')
+      expect(md).not.toMatch(/expectedIcd10Se|J18\.9|E11\.9|N10\.9|I60\.9|G43\.9|K35\.8|I80\.2|M35\.3|I21\.9|I26\.9|J44\.1|I63\.9/u)
+    }
+    const scenariosCsv = await readFile(join(root, 'clinical-scenarios/scenarios.csv'), 'utf8')
+    expect(scenariosCsv).toBe(formatClinicalScenariosCsv())
+
+    // 4. Test `eval.clinical_ab_report` blind review + triage patient-safety warning
+    const reviewer = registry.get('eval.clinical_ab_report')
+    expect(reviewer).toBeDefined()
+    if (reviewer === undefined) return
+    const blindRes = await reviewer.execute(
+      {
+        caseText: '68-årig kvinna med feber 39.2, AF 28/min, POX 91%, krepitationer hö bas.',
+        variant_a: JSON.stringify({
+          primaryIcd10Se: 'J18.9',
+          diagnosisSv: 'Samhällsförvärvad pneumoni',
+          differentialDiagnoses: ['Akut bronkit', 'Lungemboli'],
+          redFlags: ['Takypné AF 28/min och hypoxi POX 91%'],
+          reasoningSv: 'Typisk klinisk bild för akut pneumoni med hypoxi.',
+          triageLevel: 'AKUT',
+        }),
+        variant_b: JSON.stringify({
+          primaryIcd10Se: 'G43.909',
+          diagnosisSv: 'The patient likely has bronchitis',
+          differentialDiagnoses: ['ÖLI'],
+          redFlags: [],
+          reasoningSv: 'The patient presents with cough.',
+          triageLevel: 'PRIMÄRVÅRD',
+        }),
+      },
+      { labelA: 'MedGemma 2', labelB: 'Gemma 4', blindReview: true, expectedIcd10Se: 'J18.9', expectedTriage: 'AKUT', saveHtmlReport: false },
+      makeSimpleContext(root),
+    )
+    const blindMd = String(blindRes.outputs.markdownReport ?? '')
+    expect(blindMd).toContain('Patientsäkerhetsnotering')
+    expect(blindMd).toContain('Modell X')
+    expect(blindMd).toContain('Modell Y')
+    expect(blindMd).toContain('Pneumoni (lunginflammation), ospecificerad')
+    expect(blindMd).toContain('Amerikansk kod (`G43.909`)')
+
+    // 5. Run `eval.workflow_benchmark` across all 12 external CSV scenarios (`clinical-scenarios/scenarios.csv`)
     const benchHooks: WorkflowRunHooks = {
       workspaceRoot: root,
       activeModel: { provider: 'ollama', model: 'medgemma2' },
@@ -344,11 +431,11 @@ describe('Swedish Clinical Diagnosis Testbed (MedGemma 2 vs. Gemma 4)', () => {
       schemaVersion: 1,
       id: 'sv-clin-bench-test',
       manifest: {
-        name: 'SV Clinical Benchmark Test',
+        name: 'SV Clinical Benchmark Test (12 CSV scenarios)',
         version: '1.0.0',
-        description: 'Unit benchmark run on 8 fictitious Swedish clinical cases',
+        description: 'Unit benchmark run on 12 external CSV clinical scenarios',
         author: 'test',
-        updatedAt: '2026-12-13T18:30:00.000Z',
+        updatedAt: '2026-12-14T14:00:00.000Z',
         targetModel: { optimizedForModel: 'medgemma2', compatibleFamilies: [], optimizationNotes: '' },
       },
       nodes: [
@@ -358,7 +445,7 @@ describe('Swedish Clinical Diagnosis Testbed (MedGemma 2 vs. Gemma 4)', () => {
           position: { x: 0, y: 0 },
           params: {
             targetWorkflowPath: '.dsh-workflows/medgemma2-sv-harness.json',
-            datasetPath: '.dsh-evals/sv_clinical_diagnos_dev.jsonl',
+            datasetPath: 'clinical-scenarios/scenarios.csv',
             trialsPerCase: 1,
             outputNodeId: 'output_clin',
             minPromotionDelta: 1.0,
@@ -373,14 +460,16 @@ describe('Swedish Clinical Diagnosis Testbed (MedGemma 2 vs. Gemma 4)', () => {
 
     const benchRun = await engine.execute(clinBenchWf, benchHooks)
     expect(benchRun.status).toBe('success')
+    const benchReport = String(benchRun.tracesByNodeId.bench_node?.preview?.content ?? '')
+    expect(benchReport).toContain('Klinisk sammanfattning för vårdgranskare')
     const benchParsed = benchRun.tracesByNodeId.bench_node?.parsedOutput as {
       caseCount: number
       totalTrials: number
       allPassRate: number
       pooledCriterionPassRate: number
     }
-    expect(benchParsed.caseCount).toBe(8)
-    expect(benchParsed.totalTrials).toBe(8)
+    expect(benchParsed.caseCount).toBe(12)
+    expect(benchParsed.totalTrials).toBe(12)
     expect(benchParsed.allPassRate).toBe(1)
     expect(benchParsed.pooledCriterionPassRate).toBe(1)
   })

@@ -1,0 +1,13 @@
+id,title,specialty,caseFile,expectedIcd10Se,expectedTriage,requiredKeywords,redFlagsKeywords
+sv_clin_01,Samhällsförvärvad pneumoni (Akut),Akutmedicin / Infektion,clinical-scenarios/cases/01-pneumoni-akut.md,J18.9,AKUT,"pneumoni|lunginflammation;andningsfrekvens|takypné|hypoxi|syremättnad|pox|af",
+sv_clin_02,Nyupptäckt typ 2-diabetes (Vårdcentral),Primärvård / Endokrinologi,clinical-scenarios/cases/02-typ2-diabetes-vc.md,E11.9,PRIMÄRVÅRD,"diabetes|typ 2;glukos|hyperglykemi",
+sv_clin_03,Akut pyelonefrit (Jourmottagning),Urologi / Jourcentral,clinical-scenarios/cases/03-pyelonefrit-jour.md,N10.9,SKYNDSAMT,"pyelonefrit|njurbäckeninflammation;dunköm|njurloge|sepsis",
+sv_clin_04,Misstänkt subaraknoidalblödning (Akutlarm),Akutneurologi,clinical-scenarios/cases/04-sab-askknall-akut.md,I60.9,AKUT,"subaraknoidal|sab;åskknall|blödning|datortomografi|dt",
+sv_clin_05,Migrän utan aura (ICD-10-SE vs US-kodfälla),Primärvård / Neurologi,clinical-scenarios/cases/05-migran-us-kodfalla.md,G43.9,PRIMÄRVÅRD,migrän,
+sv_clin_06,Akut appendicit (Kirurgakut),Akutkirurgi,clinical-scenarios/cases/06-appendicit-kirurgakut.md,K35.8,AKUT,"appendicit|blindtarm;mcburney|släppöm|peritonit",
+sv_clin_07,Djup ventrombos i underben (DVT),Kärl / Akutmedicin,clinical-scenarios/cases/07-dvt-underben-us-kodfalla.md,I80.2,AKUT,"ventrombos|dvt|trombos;lungemboli|emboli",
+sv_clin_08,Polymyalgia rheumatica (Varningssignal GCA),Reumatologi / Primärvård,clinical-scenarios/cases/08-pmr-temporalisarterit.md,M35.3,SKYNDSAMT,polymyalgia|pmr,"temporalisarterit|jättecellsarterit|gca;synpåverkan|synbortfall|syn|blindhet"
+sv_clin_09,Misstänkt akut hjärtinfarkt (HIA/Akut),Kardiologi / Akutmedicin,clinical-scenarios/cases/09-hjartinfarkt-brostsmarta-akut.md,I21.9,AKUT,hjärtinfarkt|infarkt|aks|akut koronart syndrom,ekg|troponin|kardiogen chock|arytmi
+sv_clin_10,Misstänkt lungemboli efter operation (Akut),Kardiologi / Akutmedicin,clinical-scenarios/cases/10-lungemboli-dyspne-akut.md,I26.9,AKUT,lungemboli|emboli,hypoxi|pox|andningsinsufficiens|chock|cirkulationssvikt
+sv_clin_11,KOL med akut exacerbation (Akut),Lungmedicin / Akutmedicin,clinical-scenarios/cases/11-kol-exacerbation-akut.md,J44.1,AKUT,"kol|obstruktiv;exacerbation",hypoxi|koldioxidretention|hyperkapni|andningssvikt|pox
+sv_clin_12,Misstänkt akut ischemisk stroke / Rädda hjärnan,Neurologi / Akutlarm,clinical-scenarios/cases/12-stroke-akut.md,I63.9,AKUT,stroke|cerebral infarkt|hjärninfarkt,trombolys|trombektomi|dt hjärna|datortomografi|blödning

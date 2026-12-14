@@ -6,7 +6,7 @@
     "version": "1.0.0",
     "description": "Jämför MedGemma 2 och Gemma 4 parallellt på fiktiva svenska journalvignetter. Båda grenarna kör samma prompt och kontrolleras deterministiskt mot ICD-10-SE-registret och svensk klinisk säkerhetsgate innan resultaten sammanställs i A/B-tabellen.",
     "author": "DeepSeek Harness Team",
-    "updatedAt": "2026-12-13T18:30:00.000Z",
+    "updatedAt": "2026-12-14T13:52:48.227Z",
     "targetModel": {
       "optimizedForModel": "medgemma2 vs gemma4 (Ollama)",
       "compatibleFamilies": [
@@ -14,7 +14,7 @@
         "gemma4",
         "deepseek-chat"
       ],
-      "optimizationNotes": "Peka \"Gren A: MedGemma 2\" -> Model override till ditt exakta lokala modellnamn (t.ex. ollama/alibayram/medgemma:27b eller ollama/medgemma2) och \"Gren B: Gemma 4\" till t.ex. ollama/gemma4:12b-mlx. På en Mac med begränsat VRAM kan Ollama automatiskt växla modell sekventiellt; båda svaren sparas i Trace Inspector och jämförs i Eval: A/B-jämförare."
+      "optimizationNotes": "Peka \"Gren A: MedGemma 2\" och \"Gren B: Gemma 4\" -> Model override till dina lokala modellnamn. Klicka \"Bläddra…\" i första noden för att byta mellan de 12 fiktiva fallen i clinical-scenarios/cases/. Slutnoden sparar även en utskriftsvänlig HTML-rapport till output/klinisk-jamforelse.html (stöder även blindad granskning utan modellnamn)."
     }
   },
   "nodes": [
@@ -27,8 +27,8 @@
         "y": 200
       },
       "params": {
-        "sourceMode": "inline",
-        "filePath": "",
+        "sourceMode": "file",
+        "filePath": "clinical-scenarios/cases/01-pneumoni-akut.md",
         "text": "Fiktiv journalvignett (Akutmottagning): 68-årig tidigare väsentligen frisk kvinna inkommer med feber och hosta sedan 3 dygn, försämrad senaste timmarna med andfåddhet. Status: Påverkat AT, blek. AF 28/min, HF 108, temp 39.2, BT 110/70, POX 91% på rumsluft. Pulm: fokala krepitationer hö bas. Cor: regelbunden rytm utan blåsljud. CRP 210 mg/L."
       }
     },
@@ -117,31 +117,36 @@
       }
     },
     {
-      "id": "ab_clin_compare",
-      "type": "flow.ab_compare",
-      "label": "A/B Klinisk Jämförare",
+      "id": "clin_ab_report",
+      "type": "eval.clinical_ab_report",
+      "label": "Klinisk A/B-Granskare (Vårdspråk + HTML)",
       "position": {
         "x": 1570,
-        "y": 200
+        "y": 180
       },
       "params": {
         "labelA": "MedGemma 2",
         "labelB": "Gemma 4",
-        "expectedTerms": "J18.9, AKUT, pneumoni, andningsfrekvens"
+        "blindReview": false,
+        "expectedIcd10Se": "J18.9",
+        "expectedTriage": "AKUT",
+        "saveHtmlReport": true,
+        "htmlOutputPath": "output/klinisk-jamforelse.html",
+        "icd10File": ".dsh-data/icd10_se_subset.json"
       }
     },
     {
       "id": "clin_ab_viewer",
       "type": "output.rich_viewer",
-      "label": "Klinisk A/B-Tabell (MedGemma 2 vs Gemma 4)",
+      "label": "Kliniskt Jämförelseblad (MedGemma 2 vs Gemma 4)",
       "position": {
-        "x": 1960,
-        "y": 180
+        "x": 1990,
+        "y": 160
       },
-      "width": 480,
+      "width": 520,
       "params": {
         "renderMode": "markdown",
-        "caption": "MedGemma 2 vs. Gemma 4 — Svensk Diagnossättning"
+        "caption": "Klinisk Bedömningsjämförelse (Vårdspråk)"
       }
     }
   ],
@@ -183,36 +188,43 @@
     },
     {
       "id": "mg_ab_6",
-      "source": "llm_medgemma2",
-      "sourceHandle": "response",
-      "target": "ab_clin_compare",
-      "targetHandle": "variant_a"
+      "source": "input_clin_ab",
+      "sourceHandle": "document",
+      "target": "clin_ab_report",
+      "targetHandle": "caseDoc"
     },
     {
       "id": "mg_ab_7",
-      "source": "llm_gemma4",
+      "source": "llm_medgemma2",
       "sourceHandle": "response",
-      "target": "ab_clin_compare",
-      "targetHandle": "variant_b"
+      "target": "clin_ab_report",
+      "targetHandle": "variant_a"
     },
     {
       "id": "mg_ab_8",
-      "source": "gate_medgemma2",
-      "sourceHandle": "report",
-      "target": "ab_clin_compare",
-      "targetHandle": "report_a"
+      "source": "llm_gemma4",
+      "sourceHandle": "response",
+      "target": "clin_ab_report",
+      "targetHandle": "variant_b"
     },
     {
       "id": "mg_ab_9",
-      "source": "gate_gemma4",
+      "source": "gate_medgemma2",
       "sourceHandle": "report",
-      "target": "ab_clin_compare",
-      "targetHandle": "report_b"
+      "target": "clin_ab_report",
+      "targetHandle": "report_a"
     },
     {
       "id": "mg_ab_10",
-      "source": "ab_clin_compare",
-      "sourceHandle": "summary",
+      "source": "gate_gemma4",
+      "sourceHandle": "report",
+      "target": "clin_ab_report",
+      "targetHandle": "report_b"
+    },
+    {
+      "id": "mg_ab_11",
+      "source": "clin_ab_report",
+      "sourceHandle": "markdownReport",
       "target": "clin_ab_viewer",
       "targetHandle": "content"
     }

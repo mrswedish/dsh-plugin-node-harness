@@ -1294,7 +1294,7 @@ export const MEDGEMMA2_VS_GEMMA4_AB: WorkflowDocument = {
     targetModel: {
       optimizedForModel: 'medgemma2 vs gemma4 (Ollama)',
       compatibleFamilies: ['medgemma2', 'gemma4', 'deepseek-chat'],
-      optimizationNotes: 'Peka "Gren A: MedGemma 2" -> Model override till ditt exakta lokala modellnamn (t.ex. ollama/alibayram/medgemma:27b eller ollama/medgemma2) och "Gren B: Gemma 4" till t.ex. ollama/gemma4:12b-mlx. På en Mac med begränsat VRAM kan Ollama automatiskt växla modell sekventiellt; båda svaren sparas i Trace Inspector och jämförs i Eval: A/B-jämförare.',
+      optimizationNotes: 'Peka "Gren A: MedGemma 2" och "Gren B: Gemma 4" -> Model override till dina lokala modellnamn. Klicka "Bläddra…" i första noden för att byta mellan de 12 fiktiva fallen i clinical-scenarios/cases/. Slutnoden sparar även en utskriftsvänlig HTML-rapport till output/klinisk-jamforelse.html (stöder även blindad granskning utan modellnamn).',
     },
   },
   nodes: [
@@ -1304,8 +1304,8 @@ export const MEDGEMMA2_VS_GEMMA4_AB: WorkflowDocument = {
       label: 'Klinisk journalvignett (Fiktiv SV)',
       position: { x: 20, y: 200 },
       params: {
-        sourceMode: 'inline',
-        filePath: '',
+        sourceMode: 'file',
+        filePath: 'clinical-scenarios/cases/01-pneumoni-akut.md',
         text: 'Fiktiv journalvignett (Akutmottagning): 68-årig tidigare väsentligen frisk kvinna inkommer med feber och hosta sedan 3 dygn, försämrad senaste timmarna med andfåddhet. Status: Påverkat AT, blek. AF 28/min, HF 108, temp 39.2, BT 110/70, POX 91% på rumsluft. Pulm: fokala krepitationer hö bas. Cor: regelbunden rytm utan blåsljud. CRP 210 mg/L.',
       },
     },
@@ -1379,25 +1379,30 @@ export const MEDGEMMA2_VS_GEMMA4_AB: WorkflowDocument = {
       },
     },
     {
-      id: 'ab_clin_compare',
-      type: 'flow.ab_compare',
-      label: 'A/B Klinisk Jämförare',
-      position: { x: 1570, y: 200 },
+      id: 'clin_ab_report',
+      type: 'eval.clinical_ab_report',
+      label: 'Klinisk A/B-Granskare (Vårdspråk + HTML)',
+      position: { x: 1570, y: 180 },
       params: {
         labelA: 'MedGemma 2',
         labelB: 'Gemma 4',
-        expectedTerms: 'J18.9, AKUT, pneumoni, andningsfrekvens',
+        blindReview: false,
+        expectedIcd10Se: 'J18.9',
+        expectedTriage: 'AKUT',
+        saveHtmlReport: true,
+        htmlOutputPath: 'output/klinisk-jamforelse.html',
+        icd10File: '.dsh-data/icd10_se_subset.json',
       },
     },
     {
       id: 'clin_ab_viewer',
       type: 'output.rich_viewer',
-      label: 'Klinisk A/B-Tabell (MedGemma 2 vs Gemma 4)',
-      position: { x: 1960, y: 180 },
-      width: 480,
+      label: 'Kliniskt Jämförelseblad (MedGemma 2 vs Gemma 4)',
+      position: { x: 1990, y: 160 },
+      width: 520,
       params: {
         renderMode: 'markdown',
-        caption: 'MedGemma 2 vs. Gemma 4 — Svensk Diagnossättning',
+        caption: 'Klinisk Bedömningsjämförelse (Vårdspråk)',
       },
     },
   ],
@@ -1407,11 +1412,12 @@ export const MEDGEMMA2_VS_GEMMA4_AB: WorkflowDocument = {
     { id: 'mg_ab_3', source: 'prompt_clin_ab', sourceHandle: 'prompt', target: 'llm_gemma4', targetHandle: 'prompt' },
     { id: 'mg_ab_4', source: 'llm_medgemma2', sourceHandle: 'response', target: 'gate_medgemma2', targetHandle: 'content' },
     { id: 'mg_ab_5', source: 'llm_gemma4', sourceHandle: 'response', target: 'gate_gemma4', targetHandle: 'content' },
-    { id: 'mg_ab_6', source: 'llm_medgemma2', sourceHandle: 'response', target: 'ab_clin_compare', targetHandle: 'variant_a' },
-    { id: 'mg_ab_7', source: 'llm_gemma4', sourceHandle: 'response', target: 'ab_clin_compare', targetHandle: 'variant_b' },
-    { id: 'mg_ab_8', source: 'gate_medgemma2', sourceHandle: 'report', target: 'ab_clin_compare', targetHandle: 'report_a' },
-    { id: 'mg_ab_9', source: 'gate_gemma4', sourceHandle: 'report', target: 'ab_clin_compare', targetHandle: 'report_b' },
-    { id: 'mg_ab_10', source: 'ab_clin_compare', sourceHandle: 'summary', target: 'clin_ab_viewer', targetHandle: 'content' },
+    { id: 'mg_ab_6', source: 'input_clin_ab', sourceHandle: 'document', target: 'clin_ab_report', targetHandle: 'caseDoc' },
+    { id: 'mg_ab_7', source: 'llm_medgemma2', sourceHandle: 'response', target: 'clin_ab_report', targetHandle: 'variant_a' },
+    { id: 'mg_ab_8', source: 'llm_gemma4', sourceHandle: 'response', target: 'clin_ab_report', targetHandle: 'variant_b' },
+    { id: 'mg_ab_9', source: 'gate_medgemma2', sourceHandle: 'report', target: 'clin_ab_report', targetHandle: 'report_a' },
+    { id: 'mg_ab_10', source: 'gate_gemma4', sourceHandle: 'report', target: 'clin_ab_report', targetHandle: 'report_b' },
+    { id: 'mg_ab_11', source: 'clin_ab_report', sourceHandle: 'markdownReport', target: 'clin_ab_viewer', targetHandle: 'content' },
   ],
 }
 
@@ -1601,11 +1607,89 @@ export const MEDGEMMA2_SV_HARNESS: WorkflowDocument = {
   ],
 }
 
+/** Ready-to-run 1-click 12-case clinical benchmark evaluating `medgemma2-sv-harness` against `clinical-scenarios/scenarios.csv`. */
+export const SV_CLINICAL_BENCHMARK_SUITE: WorkflowDocument = {
+  schemaVersion: 1,
+  id: 'sv-clinical-benchmark-suite',
+  manifest: {
+    name: 'Meta-Harness: Svensk Klinisk 12-falls Benchmark',
+    version: '1.0.0',
+    description: '1-klicks utvärdering av hela svenska diagnoskedjan (medgemma2-sv-harness) mot de 12 fiktiva fallen i clinical-scenarios/scenarios.csv. Visar vårdspråklig träffsäkerhet (rätt ICD-10-SE, rätt triage) direkt på canvasen och sparar rapporten till output/klinisk-benchmark-rapport.md.',
+    author: 'DeepSeek Harness Team',
+    updatedAt: '2026-12-14T14:00:00.000Z',
+    targetModel: {
+      optimizedForModel: 'medgemma2 vs gemma4 (Aktiv modell)',
+      compatibleFamilies: ['medgemma2', 'gemma4', 'deepseek-chat'],
+      optimizationNotes: 'Välj aktiv modell (t.ex. Gemma 4 eller MedGemma 2) i DeepSeek Harness och klicka Run Workflow. Redigera clinical-scenarios/scenarios.csv och lägg till egna .md-fall i clinical-scenarios/cases/ när som helst.',
+    },
+  },
+  nodes: [
+    {
+      id: 'clin_benchmark',
+      type: 'eval.workflow_benchmark',
+      label: '12-falls Klinisk Benchmark (3 trials)',
+      position: { x: 40, y: 150 },
+      params: {
+        targetWorkflowPath: '.dsh-workflows/medgemma2-sv-harness.json',
+        datasetPath: 'clinical-scenarios/scenarios.csv',
+        trialsPerCase: 3,
+        outputNodeId: 'output_clin',
+        minPromotionDelta: 1.0,
+        inlineDatasetJsonl: '',
+        baselineMetricsPath: '.dsh-evals/sv_clinical_baseline.json',
+        saveBaselineOnPromote: true,
+        maxCases: 20,
+      },
+    },
+    {
+      id: 'clin_bench_viewer',
+      type: 'output.rich_viewer',
+      label: 'Klinisk 12-falls Benchmark-rapport',
+      position: { x: 480, y: 20 },
+      width: 500,
+      params: {
+        renderMode: 'markdown',
+        caption: 'Klinisk 12-falls Benchmark (ICD-10-SE & Triage)',
+      },
+    },
+    {
+      id: 'clin_bench_saver',
+      type: 'output.result_viewer',
+      label: 'Spara Klinisk Benchmark-rapport (.md)',
+      position: { x: 480, y: 390 },
+      params: {
+        saveToFile: true,
+        outputPath: 'output/klinisk-benchmark-rapport.md',
+        includeMetadataHeader: false,
+      },
+    },
+    {
+      id: 'clin_trace_analyzer',
+      type: 'meta.trace_analyzer',
+      label: 'Meta: Klinisk Felanalys & Promptförslag',
+      position: { x: 480, y: 690 },
+      params: {
+        targetWorkflowSlug: 'medgemma2-sv-harness',
+        maxRuns: 10,
+        modelOverride: '',
+        saveProposalPath: 'output/clinical-meta-proposal.md',
+        reasoningEffort: 'inherit',
+      },
+    },
+  ],
+  edges: [
+    { id: 'scb_1', source: 'clin_benchmark', sourceHandle: 'report', target: 'clin_bench_viewer', targetHandle: 'content' },
+    { id: 'scb_2', source: 'clin_benchmark', sourceHandle: 'report', target: 'clin_bench_saver', targetHandle: 'content' },
+    { id: 'scb_3', source: 'clin_benchmark', sourceHandle: 'failedTraces', target: 'clin_trace_analyzer', targetHandle: 'failedTraces' },
+  ],
+}
+
 /** Ordered list of built-in workflow presets. */
 export const BUILTIN_WORKFLOWS: readonly WorkflowDocument[] = [
   TRANSPARENT_MEETING_SUMMARIZER,
   MEDGEMMA2_VS_GEMMA4_AB,
   MEDGEMMA2_SV_HARNESS,
+  SV_CLINICAL_BENCHMARK_SUITE,
   META_HARNESS_MEETING_PIPELINE,
   EMBEDDING_MODEL_AB_COMPARE,
   LLM_MODEL_AB_COMPARE,

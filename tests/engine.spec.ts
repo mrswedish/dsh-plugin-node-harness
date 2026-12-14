@@ -145,6 +145,7 @@ describe('Node Harness engine, gates, and Meta-Harness trace logging', () => {
       'medgemma2-vs-gemma4-ab',
       'meta-harness-meeting-pipeline',
       'simple-assistant-router',
+      'sv-clinical-benchmark-suite',
       'transparent-meeting-summarizer',
     ])
 

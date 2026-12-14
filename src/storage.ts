@@ -14,6 +14,11 @@ import {
   formatSvClinicalDevDatasetJsonl,
   SV_CLINICAL_SEED_EXAMPLES,
 } from './seed-data.ts'
+import {
+  formatClinicalScenariosCsv,
+  formatClinicalScenariosReadme,
+  SV_CLINICAL_SCENARIOS,
+} from './clinical-scenarios.ts'
 import { formatIcd10SeSubsetJson } from './icd10-se.ts'
 import { slugify } from './engine.ts'
 import type {
@@ -35,6 +40,7 @@ export const RUNS_DIR = '.dsh-harness-runs'
 export const EXAMPLES_DIR = '.dsh-examples'
 export const EVALS_DIR = '.dsh-evals'
 export const DATA_DIR = '.dsh-data'
+export const CLINICAL_SCENARIOS_DIR = 'clinical-scenarios'
 
 /**
  * Resolve a workspace-relative path and guarantee containment inside `workspaceRoot`.
@@ -115,6 +121,23 @@ export class WorkflowStorage {
         formatIcd10SeSubsetJson(),
         'utf8',
       )
+    }
+
+    // Visible, human-editable clinical scenarios folder (`clinical-scenarios/`).
+    const scenariosDir = join(workspaceRoot, CLINICAL_SCENARIOS_DIR)
+    const scenarioCasesDir = join(scenariosDir, 'cases')
+    await mkdir(scenarioCasesDir, { recursive: true })
+    const existingScenarios = new Set(await readdir(scenariosDir))
+    if (!existingScenarios.has('README.md')) {
+      await writeFile(join(scenariosDir, 'README.md'), formatClinicalScenariosReadme(), 'utf8')
+    }
+    if (!existingScenarios.has('scenarios.csv')) {
+      await writeFile(join(scenariosDir, 'scenarios.csv'), formatClinicalScenariosCsv(), 'utf8')
+    }
+    const existingCases = new Set(await readdir(scenarioCasesDir))
+    for (const scenario of SV_CLINICAL_SCENARIOS) {
+      if (existingCases.has(scenario.fileName)) continue
+      await writeFile(join(scenarioCasesDir, scenario.fileName), scenario.vignetteMd, 'utf8')
     }
   }
 
