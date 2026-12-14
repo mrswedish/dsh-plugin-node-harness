@@ -18,6 +18,7 @@ import {
   bootstrapRequestSchema,
   NODE_HARNESS_CHANNEL,
   NODE_HARNESS_ENDPOINTS,
+  pickAvailableModel,
   runIdRequestSchema,
   runLoadRequestSchema,
   runStartRequestSchema,
@@ -614,6 +615,7 @@ export class NodeHarnessService extends Service {
 
   private readonly activeRuns = new Map<string, ActiveRunEntry>()
   private readonly completedRuns = new Map<string, LiveRunState>()
+  private cachedAvailableModels: ModelCatalogOption[] = []
 
   constructor(ctx: Context) {
     super(ctx, 'nodeHarness')
@@ -716,6 +718,7 @@ export class NodeHarnessService extends Service {
         // One failing provider catalog must not hide healthy providers.
       }
     }
+    this.cachedAvailableModels = options
     return options
   }
 
@@ -728,9 +731,10 @@ export class NodeHarnessService extends Service {
       this.storage.loadDefaultWorkflow(workspaceRoot),
       this.storage.listRuns(workspaceRoot),
     ])
+    const rawDefault = this.getDefaultModel()
     return {
       workspaceRoot,
-      activeModel: this.getDefaultModel(),
+      activeModel: pickAvailableModel([rawDefault], availableModels, rawDefault),
       availableModels,
       nodeDefinitions: this.registry.summaries(),
       workflows,
@@ -746,7 +750,8 @@ export class NodeHarnessService extends Service {
     requestedWorkspace?: string,
   ): LiveRunState {
     const workspaceRoot = this.resolveWorkspaceRoot(requestedWorkspace)
-    const activeModel = requestedModel ?? this.getDefaultModel()
+    const rawDefault = this.getDefaultModel()
+    const activeModel = pickAvailableModel([requestedModel, rawDefault], this.cachedAvailableModels, requestedModel ?? rawDefault)
     const controller = new AbortController()
     const runId = createRunId()
     const workflowSlug = slugify(workflow.id || workflow.manifest.name)

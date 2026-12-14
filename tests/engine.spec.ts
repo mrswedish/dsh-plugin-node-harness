@@ -10,6 +10,7 @@ import {
   WorkflowEngine,
   WorkflowStorage,
 } from '../src/index.ts'
+import { pickAvailableModel } from '../src/protocol.ts'
 import type { NodeLlmResponse } from '../src/types.ts'
 
 const tempDirs: string[] = []
@@ -246,5 +247,22 @@ describe('Node Harness engine, gates, and Meta-Harness trace logging', () => {
     expect(result.nodeStatuses.schema_repair).toBe('skipped')
     expect(result.nodeStatuses.merge_result).toBe('success')
     expect(result.summary?.failedNodes).toEqual([])
+  })
+
+  it('skips deleted/stale session or default models in pickAvailableModel and prefers generative models over embeddings', () => {
+    const deletedSession = { provider: 'ollama', model: 'gemma4:12b-mlx' }
+    const deletedDefault = { provider: 'ollama', model: 'old-deleted-model' }
+    const catalog = [
+      { provider: 'ollama', providerName: 'Ollama', model: 'bge-m3:latest', name: 'bge-m3', label: 'bge-m3 (Ollama)' },
+      { provider: 'ollama', providerName: 'Ollama', model: 'embeddinggemma:latest', name: 'embeddinggemma', label: 'embeddinggemma (Ollama)' },
+      { provider: 'ollama', providerName: 'Ollama', model: 'alibayram/medgemma:27b', name: 'medgemma:27b', label: 'medgemma:27b (Ollama)' },
+    ]
+    const resolved = pickAvailableModel([deletedSession, deletedDefault], catalog, deletedDefault)
+    expect(resolved.provider).toBe('ollama')
+    expect(resolved.model).toBe('alibayram/medgemma:27b')
+
+    const validDefault = { provider: 'ollama', model: 'alibayram/medgemma:27b' }
+    const resolvedWithLiveDefault = pickAvailableModel([deletedSession, validDefault], catalog, deletedDefault)
+    expect(resolvedWithLiveDefault.model).toBe('alibayram/medgemma:27b')
   })
 })

@@ -6,7 +6,7 @@
 
 import type { ConnectionHandle } from '@deepseek-ai/dsh-client-connection/client'
 import { createSnapshotStore, type SnapshotStore } from '@deepseek-ai/dsh-client-store'
-import { NODE_HARNESS_CHANNEL, NODE_HARNESS_ENDPOINTS, workflowDocumentSchema } from '../protocol.ts'
+import { NODE_HARNESS_CHANNEL, NODE_HARNESS_ENDPOINTS, pickAvailableModel, workflowDocumentSchema } from '../protocol.ts'
 import type {
   ExportStandaloneResult,
   LiveRunState,
@@ -66,9 +66,15 @@ const INITIAL_STATE: NodeHarnessState = {
   canRedo: false,
 }
 
-/** Resolve the currently active model (preferring active session selection over Host default). */
-export function resolveEffectiveModel(state: Pick<NodeHarnessState, 'sessionActiveModel' | 'hostDefaultModel'>): ModelRef {
-  return state.sessionActiveModel ?? state.hostDefaultModel
+/** Resolve the currently active model (filtering out stale/deleted models absent from `availableModels`). */
+export function resolveEffectiveModel(
+  state: Pick<NodeHarnessState, 'sessionActiveModel' | 'hostDefaultModel' | 'availableModels'>,
+): ModelRef {
+  return pickAvailableModel(
+    [state.sessionActiveModel, state.hostDefaultModel],
+    state.availableModels,
+    state.hostDefaultModel,
+  )
 }
 
 /** Check whether the active model matches the workflow's `optimizedForModel` target. */

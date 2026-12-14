@@ -4,6 +4,52 @@
  */
 
 import { z } from 'zod'
+import type { ModelCatalogOption, ModelRef } from './types.ts'
+
+const EMBEDDING_MODEL_RE = /(?:^|\/|:|-)(?:bge-|nomic-embed|mxbai-embed|snowflake-arctic-embed)|embed(?:ding)?/iu
+
+/** Match `ref` against a live provider/model catalog (`availableModels`). */
+export function isModelAvailableInCatalog(
+  ref: ModelRef,
+  availableModels: readonly ModelCatalogOption[],
+): boolean {
+  if (availableModels.length === 0) return true
+  const provider = ref.provider.trim().toLowerCase()
+  const model = ref.model.trim().toLowerCase()
+  return availableModels.some(
+    option => option.provider.trim().toLowerCase() === provider
+      && option.model.trim().toLowerCase() === model,
+  )
+}
+
+/**
+ * Pick the first candidate model that still exists in `availableModels`, falling
+ * back to the first live non-embedding model so stale/deleted models from old
+ * chat sessions or settings never hijack `Inherit active DSH model`.
+ */
+export function pickAvailableModel(
+  candidates: readonly (ModelRef | null | undefined)[],
+  availableModels: readonly ModelCatalogOption[],
+  fallback: ModelRef,
+): ModelRef {
+  for (const candidate of candidates) {
+    if (candidate === null || candidate === undefined) continue
+    if (candidate.provider.trim().length === 0 || candidate.model.trim().length === 0) continue
+    if (isModelAvailableInCatalog(candidate, availableModels)) {
+      return candidate
+    }
+  }
+  const firstGenerative = availableModels.find(option => !EMBEDDING_MODEL_RE.test(option.model))
+  const chosen = firstGenerative ?? availableModels[0]
+  if (chosen !== undefined) {
+    return {
+      provider: chosen.provider,
+      model: chosen.model,
+      displayName: chosen.name,
+    }
+  }
+  return fallback
+}
 
 /** Logical RPC channel mounted on `ctx.connection.rpc`. */
 export const NODE_HARNESS_CHANNEL = '/node-harness'

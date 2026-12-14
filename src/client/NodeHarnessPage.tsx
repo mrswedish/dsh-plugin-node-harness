@@ -268,7 +268,10 @@ export function NodeHarnessPage({
   // Preserve DSH slot locale prop usage for type safety.
   void t
 
-  const effectiveModel = useMemo(() => resolveEffectiveModel(state), [state.sessionActiveModel, state.hostDefaultModel])
+  const effectiveModel = useMemo(
+    () => resolveEffectiveModel(state),
+    [state.sessionActiveModel, state.hostDefaultModel, state.availableModels],
+  )
   const defsByType = useMemo(() => {
     const map = new Map<string, NodeDefinitionSummary>()
     for (const def of state.nodeDefinitions) map.set(def.type, def)
