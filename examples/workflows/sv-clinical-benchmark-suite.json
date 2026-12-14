@@ -3,25 +3,25 @@
   "id": "sv-clinical-benchmark-suite",
   "manifest": {
     "name": "Meta-Harness: Svensk Klinisk 12-falls Benchmark",
-    "version": "1.0.0",
-    "description": "1-klicks utvärdering av hela svenska diagnoskedjan (medgemma2-sv-harness) mot de 12 fiktiva fallen i clinical-scenarios/scenarios.csv. Visar vårdspråklig träffsäkerhet (rätt ICD-10-SE, rätt triage) direkt på canvasen och sparar rapporten till output/klinisk-benchmark-rapport.md.",
+    "version": "2.0.0",
+    "description": "1-klicks utvärdering av alla 12 fiktiva patientfall i clinical-scenarios/scenarios.csv genom hela diagnoskedjan (medgemma2-sv-harness). Välj vilken modell som ska testas direkt på benchmark-noden, få rätt-svar-procent för svensk ICD-10-SE och triagenivå på canvasen samt utskriftsvänlig HTML + Markdown-rapport i output/.",
     "author": "DeepSeek Harness Team",
-    "updatedAt": "2026-12-14T14:00:00.000Z",
+    "updatedAt": "2026-12-14T15:00:00.000Z",
     "targetModel": {
-      "optimizedForModel": "medgemma2 vs gemma4 (Aktiv modell)",
+      "optimizedForModel": "Välj MedGemma 2 eller Gemma 4 direkt på Benchmark-noden",
       "compatibleFamilies": [
         "medgemma2",
         "gemma4",
         "deepseek-chat"
       ],
-      "optimizationNotes": "Välj aktiv modell (t.ex. Gemma 4 eller MedGemma 2) i DeepSeek Harness och klicka Run Workflow. Redigera clinical-scenarios/scenarios.csv och lägg till egna .md-fall i clinical-scenarios/cases/ när som helst."
+      "optimizationNotes": "Så fungerar den: 1) Välj modell i fältet \"Model to benchmark\" på vänsternoden (t.ex. ollama/medgemma2 eller ollama/gemma4, eller lämna blank för aktiv modell); 2) Tryck Run workflow — motorn läser alla 12 .md-fall från clinical-scenarios/scenarios.csv och kör varje fall genom hela medgemma2-sv-harness.json; 3) Resultatet visas i rapportrutan och sparas automatiskt som Markdown + utskriftsvänlig HTML (output/klinisk-benchmark-rapport.html). Sätt \"Trials per case\" till 3 när du vill mäta stabilitet över upprepade körningar."
     }
   },
   "nodes": [
     {
       "id": "clin_benchmark",
       "type": "eval.workflow_benchmark",
-      "label": "12-falls Klinisk Benchmark (3 trials)",
+      "label": "12-falls Klinisk Benchmark (Kör alla fall)",
       "position": {
         "x": 40,
         "y": 150
@@ -29,9 +29,12 @@
       "params": {
         "targetWorkflowPath": ".dsh-workflows/medgemma2-sv-harness.json",
         "datasetPath": "clinical-scenarios/scenarios.csv",
-        "trialsPerCase": 3,
+        "modelOverride": "",
+        "trialsPerCase": 1,
         "outputNodeId": "output_clin",
         "minPromotionDelta": 1,
+        "saveHtmlReport": true,
+        "htmlOutputPath": "output/klinisk-benchmark-rapport.html",
         "inlineDatasetJsonl": "",
         "baselineMetricsPath": ".dsh-evals/sv_clinical_baseline.json",
         "saveBaselineOnPromote": true,

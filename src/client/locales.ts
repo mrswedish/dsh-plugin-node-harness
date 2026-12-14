@@ -413,6 +413,7 @@ const PRESET_LABEL_TO_EN: Readonly<Record<string, string>> = {
   'Kliniskt Jämförelseblad (MedGemma 2 vs Gemma 4)': 'Clinical Comparison Card (MedGemma 2 vs Gemma 4)',
   'Klinisk A/B-Tabell (MedGemma 2 vs Gemma 4)': 'Clinical A/B Table (MedGemma 2 vs Gemma 4)',
   '12-falls Klinisk Benchmark (3 trials)': '12-Case Clinical Benchmark (3 trials)',
+  '12-falls Klinisk Benchmark (Kör alla fall)': '12-Case Clinical Benchmark (Run All Cases)',
   'Klinisk 12-falls Benchmark-rapport': 'Clinical 12-Case Benchmark Report',
   'Spara Klinisk Benchmark-rapport (.md)': 'Save Clinical Benchmark Report (.md)',
   'Meta: Klinisk Felanalys & Promptförslag': 'Meta: Clinical Failure Analysis & Proposer',

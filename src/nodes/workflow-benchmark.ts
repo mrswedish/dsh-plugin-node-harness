@@ -428,6 +428,110 @@ export function valuesMatchGroundTruth(expected: unknown, actual: unknown): bool
   return Object.is(expected, actual)
 }
 
+function parseModelOverride(raw: string, fallbackProvider: string): { provider: string; model: string } | undefined {
+  const trimmed = raw.trim()
+  if (trimmed.length === 0 || trimmed === 'inherit') return undefined
+  const slash = trimmed.indexOf('/')
+  if (slash > 0 && slash < trimmed.length - 1) {
+    return { provider: trimmed.slice(0, slash).trim(), model: trimmed.slice(slash + 1).trim() }
+  }
+  return { provider: fallbackProvider, model: trimmed }
+}
+
+function escapeHtml(text: string): string {
+  return text
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;')
+}
+
+function buildBenchmarkHtmlReport(opts: {
+  readonly workflowName: string
+  readonly workflowId: string
+  readonly datasetSource: string
+  readonly modelLabel: string
+  readonly trialsPerCase: number
+  readonly totalTrials: number
+  readonly allPassCount: number
+  readonly allPassRate: number
+  readonly pooledCriterionPassRate: number
+  readonly meanTokensPerTrial: number
+  readonly meanLatencyMs: number
+  readonly icdStat?: { readonly matched: number; readonly total: number; readonly accuracy: number }
+  readonly triageStat?: { readonly matched: number; readonly total: number; readonly accuracy: number }
+  readonly cases: readonly {
+    readonly id: string
+    readonly title: string
+    readonly passedTrials: number
+    readonly totalTrials: number
+    readonly stability: string
+    readonly criterionPassRate: number
+    readonly meanTokens: number
+    readonly meanLatencyMs: number
+    readonly failedSummary: string
+  }[]
+}): string {
+  const rowsHtml = opts.cases.map(c => `
+    <tr>
+      <td><strong>${escapeHtml(c.id)}</strong>${c.title.length > 0 ? `<br /><span class="muted">${escapeHtml(c.title)}</span>` : ''}</td>
+      <td><span class="pill ${c.stability === 'stable_pass' ? 'badge-green' : c.stability === 'flaky' ? 'badge-amber' : 'badge-red'}">${String(c.passedTrials)}/${String(c.totalTrials)}</span></td>
+      <td>${escapeHtml(formatPct(c.criterionPassRate))}</td>
+      <td>${String(c.meanTokens)}</td>
+      <td>${String(c.meanLatencyMs)} ms</td>
+      <td>${escapeHtml(c.failedSummary || 'Alla kriterier godkända')}</td>
+    </tr>`).join('')
+
+  return `<!doctype html>
+<html lang="sv">
+<head>
+  <meta charset="utf-8" />
+  <title>Benchmark-rapport — ${escapeHtml(opts.workflowName)}</title>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #f6f8fb; color: #162133; margin: 0; padding: 28px 20px; line-height: 1.5; }
+    .wrap { max-width: 1080px; margin: 0 auto; }
+    .card { background: #fff; border: 1px solid #dbe3ee; border-radius: 10px; padding: 18px; margin-bottom: 18px; }
+    h1 { margin: 0 0 6px; font-size: 22px; }
+    .muted { color: #5a6a82; font-size: 13px; }
+    .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-top: 12px; }
+    .kpi { background: #f8fafc; border: 1px solid #e6edf5; border-radius: 8px; padding: 12px; }
+    .kpi-label { font-size: 12px; text-transform: uppercase; color: #5a6a82; font-weight: 600; }
+    .kpi-val { font-size: 22px; font-weight: 700; margin-top: 2px; }
+    table { width: 100%; border-collapse: collapse; font-size: 14px; }
+    th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid #e6edf5; vertical-align: top; }
+    th { font-size: 12px; text-transform: uppercase; color: #5a6a82; }
+    .pill { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+    .badge-green { background: #e8f7ee; color: #165e33; }
+    .badge-amber { background: #fff5e5; color: #8a4b00; }
+    .badge-red { background: #fdecea; color: #8c1d18; }
+    @media print { body { background: #fff; padding: 0; } }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card">
+      <h1>${escapeHtml(opts.workflowName)}</h1>
+      <div class="muted">Flöde: <code>${escapeHtml(opts.workflowId)}</code> · Dataset: <code>${escapeHtml(opts.datasetSource)}</code> · Modell: <code>${escapeHtml(opts.modelLabel)}</code> · ${String(opts.cases.length)} fall × ${String(opts.trialsPerCase)} trial(s) = ${String(opts.totalTrials)} körningar</div>
+      <div class="kpis">
+        <div class="kpi"><div class="kpi-label">Helt godkända (All-Pass)</div><div class="kpi-val">${escapeHtml(formatPct(opts.allPassRate))}</div><div class="muted">${String(opts.allPassCount)} av ${String(opts.totalTrials)}</div></div>
+        ${opts.icdStat !== undefined ? `<div class="kpi"><div class="kpi-label">Rätt svensk ICD-10-SE</div><div class="kpi-val">${escapeHtml(formatPct(opts.icdStat.accuracy))}</div><div class="muted">${String(opts.icdStat.matched)} av ${String(opts.icdStat.total)}</div></div>` : ''}
+        ${opts.triageStat !== undefined ? `<div class="kpi"><div class="kpi-label">Rätt triagenivå</div><div class="kpi-val">${escapeHtml(formatPct(opts.triageStat.accuracy))}</div><div class="muted">${String(opts.triageStat.matched)} av ${String(opts.triageStat.total)}</div></div>` : ''}
+        <div class="kpi"><div class="kpi-label">Snitt-tid / fall</div><div class="kpi-val">${String(opts.meanLatencyMs)} ms</div><div class="muted">${String(opts.meanTokensPerTrial)} tokens/körning</div></div>
+      </div>
+    </div>
+    <div class="card">
+      <table>
+        <thead><tr><th>Patientfall</th><th>Godkänd</th><th>Fältträff</th><th>Snitt-tokens</th><th>Snitt-tid</th><th>Avvikelser</th></tr></thead>
+        <tbody>${rowsHtml}</tbody>
+      </table>
+    </div>
+  </div>
+</body>
+</html>
+`
+}
+
 function percentile(values: readonly number[], p: number): number {
   if (values.length === 0) return 0
   const sorted = [...values].sort((a, b) => a - b)
@@ -495,10 +599,17 @@ export const workflowBenchmarkNode: NodeDefinition = {
     },
     {
       key: 'datasetPath',
-      label: 'Ground-truth dataset (.jsonl / .json)',
+      label: 'Ground-truth dataset (.csv / .jsonl / .json)',
       type: 'file',
       defaultValue: '.dsh-evals/doc_classification_dev.jsonl',
       placeholder: '.dsh-evals/doc_classification_dev.jsonl',
+    },
+    {
+      key: 'modelOverride',
+      label: 'Model to benchmark (blank = inherit active DSH model)',
+      type: 'model',
+      defaultValue: '',
+      placeholder: 'Inherit active DSH model (or choose MedGemma 2 / Gemma 4)',
     },
     {
       key: 'trialsPerCase',
@@ -508,6 +619,19 @@ export const workflowBenchmarkNode: NodeDefinition = {
       min: 1,
       max: 10,
       step: 1,
+    },
+    {
+      key: 'saveHtmlReport',
+      label: 'Save printable HTML report to workspace',
+      type: 'boolean',
+      defaultValue: false,
+    },
+    {
+      key: 'htmlOutputPath',
+      label: 'HTML report output path',
+      type: 'save-file',
+      defaultValue: 'output/klinisk-benchmark-rapport.html',
+      placeholder: 'output/klinisk-benchmark-rapport.html',
     },
     {
       key: 'outputNodeId',
@@ -568,9 +692,13 @@ export const workflowBenchmarkNode: NodeDefinition = {
     const targetWorkflowPath = readStr(params, 'targetWorkflowPath', '.dsh-workflows/doc-classify-contrastive-baseline.json').trim()
     const datasetPath = readStr(params, 'datasetPath', '.dsh-evals/doc_classification_dev.jsonl').trim()
     const inlineDataset = readStr(params, 'inlineDatasetJsonl', '').trim()
+    const modelOverrideRef = parseModelOverride(readStr(params, 'modelOverride', ''), context.activeModel.provider)
+    const effectiveModel = modelOverrideRef ?? context.activeModel
     const trialsPerCase = Math.max(1, Math.min(10, Math.round(readNum(params, 'trialsPerCase', 3))))
     const outputNodeId = readStr(params, 'outputNodeId', '').trim()
     const minPromotionDelta = Math.max(0, readNum(params, 'minPromotionDelta', 1.0))
+    const saveHtmlReport = readBool(params, 'saveHtmlReport', false)
+    const htmlOutputPath = readStr(params, 'htmlOutputPath', 'output/klinisk-benchmark-rapport.html').trim()
     const baselineMetricsPath = readStr(params, 'baselineMetricsPath', '').trim()
     const saveBaselineOnPromote = readBool(params, 'saveBaselineOnPromote', false)
     const maxCases = Math.max(1, Math.round(readNum(params, 'maxCases', 20)))
@@ -700,6 +828,7 @@ export const workflowBenchmarkNode: NodeDefinition = {
           runId: subRunId,
           inputText: caseInputText,
           ...(testCase.metadata !== undefined ? { inputMetadata: testCase.metadata } : {}),
+          ...(modelOverrideRef !== undefined ? { activeModelOverride: modelOverrideRef } : {}),
         })
 
         completedTrials += 1
@@ -885,7 +1014,7 @@ export const workflowBenchmarkNode: NodeDefinition = {
           `${JSON.stringify({
             updatedAt: new Date().toISOString(),
             targetWorkflowId: targetWorkflow.id,
-            activeModel: context.activeModel,
+            activeModel: effectiveModel,
             allPassRate,
             pooledCriterionPassRate,
             meanTokensPerTrial,
@@ -913,7 +1042,7 @@ export const workflowBenchmarkNode: NodeDefinition = {
       targetWorkflowName: targetWorkflow.manifest.name,
       targetWorkflowSlug: targetSlug,
       datasetSource,
-      activeModel: context.activeModel,
+      activeModel: effectiveModel,
       caseCount: subset.length,
       trialsPerCase,
       totalTrials,
@@ -936,17 +1065,51 @@ export const workflowBenchmarkNode: NodeDefinition = {
       cases: perCaseSummary,
     }
 
+    const icdStat = fieldAccuracy.primaryIcd10Se
+    const triageStat = fieldAccuracy.triageLevel
+
+    let savedHtmlPath: string | undefined
+    let savedHtmlAbsPath: string | undefined
+    if (saveHtmlReport && htmlOutputPath.length > 0) {
+      const htmlContent = buildBenchmarkHtmlReport({
+        workflowName: targetWorkflow.manifest.name,
+        workflowId: targetWorkflow.id,
+        datasetSource,
+        modelLabel: `${effectiveModel.provider}/${effectiveModel.model}`,
+        trialsPerCase,
+        totalTrials,
+        allPassCount,
+        allPassRate,
+        pooledCriterionPassRate,
+        meanTokensPerTrial,
+        meanLatencyMs,
+        ...(icdStat !== undefined ? { icdStat } : {}),
+        ...(triageStat !== undefined ? { triageStat } : {}),
+        cases: perCaseSummary,
+      })
+      const writtenHtml = await context.writeWorkspaceFile(htmlOutputPath, htmlContent)
+      savedHtmlPath = htmlOutputPath
+      savedHtmlAbsPath = writtenHtml.absolutePath
+      notes.push(`Saved printable HTML benchmark report (${String(writtenHtml.bytes)} bytes) to ${writtenHtml.absolutePath}`)
+    }
+
     // 6. Build readable Markdown report for `output.rich_viewer` & Trace Inspector.
     const reportLines: string[] = [
       `# Workflow Multi-Trial Benchmark: ${targetWorkflow.manifest.name}`,
       '',
       `- **Target workflow:** \`${targetWorkflow.id}\` (${String(targetWorkflow.nodes.length)} noder)`,
       `- **Dataset:** \`${datasetSource}\` (${String(subset.length)} fall × ${String(trialsPerCase)} trials = **${String(totalTrials)} körningar**)`,
-      `- **Aktiv modell:** \`${context.activeModel.provider}/${context.activeModel.model}\``,
+      `- **Testad modell:** \`${effectiveModel.provider}/${effectiveModel.model}\``,
       `- **All-Pass Rate (alla fält rätt):** **${formatPct(allPassRate)}** (${String(allPassCount)}/${String(totalTrials)})`,
       `- **Pooled Criterion Pass Rate (fältträff):** **${formatPct(pooledCriterionPassRate)}** (${String(matchedCriteriaSum)}/${String(totalCriteriaSum)})`,
       `- **Pareto (kostnad & latens):** ${String(meanTokensPerTrial)} tokens/trial (totalt ${String(totalTokens)}) · snitt ${String(meanLatencyMs)} ms · P95 ${String(p95LatencyMs)} ms`,
     ]
+
+    if (savedHtmlPath !== undefined) {
+      reportLines.push(
+        `> 📄 **Utskriftsvänlig HTML-rapport sparad:** \`${savedHtmlPath}\`${savedHtmlAbsPath !== undefined ? ` (\`${savedHtmlAbsPath}\`)` : ''}`,
+      )
+    }
 
     if (baselineComparison !== undefined) {
       const sign = baselineComparison.deltaAllPassPct >= 0 ? '+' : ''
@@ -955,8 +1118,6 @@ export const workflowBenchmarkNode: NodeDefinition = {
       )
     }
 
-    const icdStat = fieldAccuracy.primaryIcd10Se
-    const triageStat = fieldAccuracy.triageLevel
     if (icdStat !== undefined || triageStat !== undefined) {
       reportLines.push(
         '',
@@ -1035,6 +1196,7 @@ export const workflowBenchmarkNode: NodeDefinition = {
       trace: {
         inputs,
         parsedOutput: frontierMetrics,
+        ...(savedHtmlPath !== undefined ? { savedFilePath: savedHtmlPath } : {}),
         tokenUsage: {
           inputTokens: totalInputTokens,
           outputTokens: totalOutputTokens,

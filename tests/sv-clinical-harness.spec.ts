@@ -7,7 +7,7 @@
  * - End-to-end `eval.workflow_benchmark` scoring on `.dsh-evals/sv_clinical_diagnos_dev.jsonl`
  */
 
-import { readdir, mkdtemp, readFile, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -370,6 +370,8 @@ describe('Swedish Clinical Diagnosis Testbed (MedGemma 2 vs. Gemma 4)', () => {
     const savedHtml = await readFile(join(root, 'output/klinisk-jamforelse.html'), 'utf8')
     expect(savedHtml).toContain('<!doctype html>')
     expect(savedHtml).toContain('J18.9')
+    expect(abOut).toContain('Utskriftsvänlig HTML-rapport sparad')
+    expect(abOut).toContain('output/klinisk-jamforelse.html')
 
     // 3. Verify external `clinical-scenarios/` library has 12 zero-leakage .md vignettes and valid CSV
     const caseFiles = (await readdir(join(root, 'clinical-scenarios/cases'))).filter(f => f.endsWith('.md')).sort()
@@ -416,12 +418,18 @@ describe('Swedish Clinical Diagnosis Testbed (MedGemma 2 vs. Gemma 4)', () => {
     expect(blindMd).toContain('Pneumoni (lunginflammation), ospecificerad')
     expect(blindMd).toContain('Amerikansk kod (`G43.909`)')
 
-    // 5. Run `eval.workflow_benchmark` across all 12 external CSV scenarios (`clinical-scenarios/scenarios.csv`)
+    // 5. Run `eval.workflow_benchmark` across all 12 external CSV scenarios with `modelOverride` + HTML report export
+    let sawModelOverride = false
     const benchHooks: WorkflowRunHooks = {
       workspaceRoot: root,
-      activeModel: { provider: 'ollama', model: 'medgemma2' },
+      activeModel: { provider: 'ollama', model: 'gemma4:12b-mlx' },
       signal: new AbortController().signal,
-      callLlm: createClinicalMockLlm({ simulateG43Trap: false }),
+      callLlm: async (req) => {
+        if (req.provider === 'ollama' && req.model === 'alibayram/medgemma:27b') {
+          sawModelOverride = true
+        }
+        return createClinicalMockLlm({ simulateG43Trap: false })(req)
+      },
       readWorkspaceFile: p => storage.readWorkspaceFile(root, p),
       writeWorkspaceFile: (p, c) => storage.writeWorkspaceFile(root, p, c),
       loadWorkflow: id => storage.loadWorkflow(root, id),
@@ -446,9 +454,12 @@ describe('Swedish Clinical Diagnosis Testbed (MedGemma 2 vs. Gemma 4)', () => {
           params: {
             targetWorkflowPath: '.dsh-workflows/medgemma2-sv-harness.json',
             datasetPath: 'clinical-scenarios/scenarios.csv',
+            modelOverride: 'ollama/alibayram/medgemma:27b',
             trialsPerCase: 1,
             outputNodeId: 'output_clin',
             minPromotionDelta: 1.0,
+            saveHtmlReport: true,
+            htmlOutputPath: 'output/klinisk-benchmark-rapport.html',
             baselineMetricsPath: '',
             saveBaselineOnPromote: false,
             maxCases: 20,
@@ -460,17 +471,76 @@ describe('Swedish Clinical Diagnosis Testbed (MedGemma 2 vs. Gemma 4)', () => {
 
     const benchRun = await engine.execute(clinBenchWf, benchHooks)
     expect(benchRun.status).toBe('success')
+    expect(sawModelOverride).toBe(true)
     const benchReport = String(benchRun.tracesByNodeId.bench_node?.preview?.content ?? '')
     expect(benchReport).toContain('Klinisk sammanfattning för vårdgranskare')
+    expect(benchReport).toContain('output/klinisk-benchmark-rapport.html')
+    const benchHtml = await readFile(join(root, 'output/klinisk-benchmark-rapport.html'), 'utf8')
+    expect(benchHtml).toContain('<!doctype html>')
+    expect(benchHtml).toContain('alibayram/medgemma:27b')
     const benchParsed = benchRun.tracesByNodeId.bench_node?.parsedOutput as {
       caseCount: number
       totalTrials: number
       allPassRate: number
       pooledCriterionPassRate: number
+      activeModel: { provider: string; model: string }
     }
     expect(benchParsed.caseCount).toBe(12)
     expect(benchParsed.totalTrials).toBe(12)
     expect(benchParsed.allPassRate).toBe(1)
     expect(benchParsed.pooledCriterionPassRate).toBe(1)
+    expect(benchParsed.activeModel).toEqual({ provider: 'ollama', model: 'alibayram/medgemma:27b' })
+  })
+
+  it('auto-upgrades outdated built-in presets safely while preserving user modelOverride choices and custom workflows', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'dsh-clin-upgrade-'))
+    tempDirs.push(root)
+    const storage = new WorkflowStorage()
+
+    const wfDir = join(root, '.dsh-workflows')
+    await mkdir(wfDir, { recursive: true })
+
+    // Simulate an older v1.0.0 workspace copy where the user configured a custom model tag
+    const legacyPreset: WorkflowDocument = {
+      ...MEDGEMMA2_VS_GEMMA4_AB,
+      manifest: { ...MEDGEMMA2_VS_GEMMA4_AB.manifest, version: '1.0.0' },
+      nodes: MEDGEMMA2_VS_GEMMA4_AB.nodes.map(n => (
+        n.id === 'llm_medgemma2'
+          ? { ...n, params: { ...n.params, modelOverride: 'ollama/custom-medgemma:27b', reasoningEffort: 'low' } }
+          : n
+      )),
+    }
+    await writeFile(join(wfDir, 'medgemma2-vs-gemma4-ab.json'), `${JSON.stringify(legacyPreset, null, 2)}\n`, 'utf8')
+
+    // Simulate a user-authored custom workflow sharing the filename `simple-assistant-router.json`
+    const customUserWf: WorkflowDocument = {
+      schemaVersion: 1,
+      id: 'simple-assistant-router',
+      manifest: {
+        name: 'Mitt Eget Flöde',
+        version: '0.1.0',
+        description: 'Skapat av användaren',
+        author: 'Clinician User',
+        updatedAt: '2026-12-14T10:00:00.000Z',
+        targetModel: { optimizedForModel: 'custom', compatibleFamilies: [], optimizationNotes: '' },
+      },
+      nodes: [],
+      edges: [],
+    }
+    await writeFile(join(wfDir, 'simple-assistant-router.json'), `${JSON.stringify(customUserWf, null, 2)}\n`, 'utf8')
+
+    await storage.ensureSeeded(root)
+
+    const upgraded = await storage.loadWorkflow(root, 'medgemma2-vs-gemma4-ab')
+    expect(upgraded.manifest.version).toBe('2.0.0')
+    expect(upgraded.nodes.some(n => n.type === 'eval.clinical_ab_report')).toBe(true)
+    const medNode = upgraded.nodes.find(n => n.id === 'llm_medgemma2')
+    expect(medNode?.params.modelOverride).toBe('ollama/custom-medgemma:27b')
+    expect(medNode?.params.reasoningEffort).toBe('low')
+
+    // Verify user-authored workflow was NOT overwritten
+    const preservedUser = JSON.parse(await readFile(join(wfDir, 'simple-assistant-router.json'), 'utf8')) as WorkflowDocument
+    expect(preservedUser.manifest.author).toBe('Clinician User')
+    expect(preservedUser.manifest.name).toBe('Mitt Eget Flöde')
   })
 })

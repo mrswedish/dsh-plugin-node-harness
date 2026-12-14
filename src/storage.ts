@@ -71,9 +71,41 @@ export class WorkflowStorage {
     const existing = new Set(await readdir(dir))
     for (const preset of BUILTIN_WORKFLOWS) {
       const fileName = `${slugify(preset.id)}.json`
-      if (existing.has(fileName)) continue
       const target = join(dir, fileName)
-      await writeFile(target, `${JSON.stringify(preset, null, 2)}\n`, 'utf8')
+      if (!existing.has(fileName)) {
+        await writeFile(target, `${JSON.stringify(preset, null, 2)}\n`, 'utf8')
+        continue
+      }
+      // Safely upgrade older official built-in presets when version bumps while preserving user model choices.
+      try {
+        const rawExisting = await readFile(target, 'utf8')
+        const existingDoc = workflowDocumentSchema.parse(JSON.parse(rawExisting))
+        if (
+          existingDoc.id === preset.id
+          && existingDoc.manifest.author === preset.manifest.author
+          && existingDoc.manifest.version !== preset.manifest.version
+        ) {
+          const prevNodeParams = new Map(existingDoc.nodes.map(n => [n.id, n.params]))
+          const upgraded: WorkflowDocument = {
+            ...preset,
+            nodes: preset.nodes.map((node) => {
+              const prevParams = prevNodeParams.get(node.id)
+              if (prevParams === undefined) return node
+              const nextParams: Record<string, unknown> = { ...node.params }
+              if (typeof prevParams.modelOverride === 'string' && prevParams.modelOverride.trim().length > 0) {
+                nextParams.modelOverride = prevParams.modelOverride
+              }
+              if (typeof prevParams.reasoningEffort === 'string' && prevParams.reasoningEffort.trim().length > 0) {
+                nextParams.reasoningEffort = prevParams.reasoningEffort
+              }
+              return { ...node, params: nextParams }
+            }),
+          }
+          await writeFile(target, `${JSON.stringify(upgraded, null, 2)}\n`, 'utf8')
+        }
+      } catch {
+        // Never overwrite unparseable or custom user files.
+      }
     }
 
     const examplesDir = join(workspaceRoot, EXAMPLES_DIR)

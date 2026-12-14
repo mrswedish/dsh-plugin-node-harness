@@ -3,10 +3,10 @@
   "id": "medgemma2-vs-gemma4-ab",
   "manifest": {
     "name": "Klinisk A/B: MedGemma 2 vs. Gemma 4 (Svensk Diagnossättning)",
-    "version": "1.0.0",
-    "description": "Jämför MedGemma 2 och Gemma 4 parallellt på fiktiva svenska journalvignetter. Båda grenarna kör samma prompt och kontrolleras deterministiskt mot ICD-10-SE-registret och svensk klinisk säkerhetsgate innan resultaten sammanställs i A/B-tabellen.",
+    "version": "2.0.0",
+    "description": "Jämför MedGemma 2 och Gemma 4 parallellt på fiktiva svenska journalvignetter. Båda grenarna kontrolleras deterministiskt mot svenskt ICD-10-SE-register och visas sedan som ett lättläst kliniskt jämförelseblad på vårdspråk — plus en utskriftsvänlig HTML-rapport i output/klinisk-jamforelse.html.",
     "author": "DeepSeek Harness Team",
-    "updatedAt": "2026-12-14T13:52:48.227Z",
+    "updatedAt": "2026-12-14T15:00:00.000Z",
     "targetModel": {
       "optimizedForModel": "medgemma2 vs gemma4 (Ollama)",
       "compatibleFamilies": [

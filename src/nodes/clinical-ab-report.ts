@@ -394,12 +394,37 @@ export const clinicalAbReportNode: NodeDefinition = {
         ? 'B'
         : 'TIE'
 
+    const htmlReport = buildHtmlReport({
+      vignetteText,
+      branchA,
+      branchB,
+      blindReview,
+      expectedIcd,
+      expectedTriage,
+      sameCode,
+      sameTriage,
+      triageSafetyAlert,
+    })
+
+    let savedFilePath: string | undefined
+    let savedAbsPath: string | undefined
+    const notes: string[] = [
+      `Compared ${realLabelA} (${branchA.primaryIcd10Se || 'none'}/${branchA.triageLevel}) vs ${realLabelB} (${branchB.primaryIcd10Se || 'none'}/${branchB.triageLevel}); blind=${String(blindReview)}.`,
+    ]
+    if (saveHtml && htmlPath.length > 0) {
+      const written = await context.writeWorkspaceFile(htmlPath, htmlReport)
+      savedFilePath = htmlPath
+      savedAbsPath = written.absolutePath
+      notes.push(`Saved printable clinical HTML review report (${String(written.bytes)} bytes) to ${written.absolutePath}`)
+    }
+
     const shortExcerpt = vignetteText.trim().split('\n').slice(0, 8).join('\n')
     const markdownLines: string[] = [
       '# Kliniskt Jämförelseblad (För sjukvårdsgranskning)',
       '',
       `**Samstämmighet:** ${sameCode ? '✅ Samma ICD-10-SE-kod' : '⚠️ Olika diagnoskod'} · ${sameTriage ? '✅ Samma brådskandegrad' : '⚠️ Skiljer sig i triagenivå'}`,
       ...(triageSafetyAlert !== undefined ? [`> **Patientsäkerhetsnotering:** ${triageSafetyAlert}`] : []),
+      ...(savedFilePath !== undefined ? [`> 📄 **Utskriftsvänlig HTML-rapport sparad:** \`${savedFilePath}\`${savedAbsPath !== undefined ? ` (\`${savedAbsPath}\`)` : ''}`] : []),
       '',
       ...(shortExcerpt.length > 0
         ? [
@@ -449,27 +474,6 @@ export const clinicalAbReportNode: NodeDefinition = {
     ]
 
     const markdownReport = markdownLines.join('\n')
-    const htmlReport = buildHtmlReport({
-      vignetteText,
-      branchA,
-      branchB,
-      blindReview,
-      expectedIcd,
-      expectedTriage,
-      sameCode,
-      sameTriage,
-      triageSafetyAlert,
-    })
-
-    let savedFilePath: string | undefined
-    const notes: string[] = [
-      `Compared ${realLabelA} (${branchA.primaryIcd10Se || 'none'}/${branchA.triageLevel}) vs ${realLabelB} (${branchB.primaryIcd10Se || 'none'}/${branchB.triageLevel}); blind=${String(blindReview)}.`,
-    ]
-    if (saveHtml && htmlPath.length > 0) {
-      const written = await context.writeWorkspaceFile(htmlPath, htmlReport)
-      savedFilePath = htmlPath
-      notes.push(`Saved printable clinical HTML review report (${String(written.bytes)} bytes) to ${written.absolutePath}`)
-    }
 
     const metrics: MetricRecord = {
       clinicalAbWinner: winner,
