@@ -5,9 +5,10 @@
  * workflow manifest metadata. Nothing is a black box.
  */
 
-import { useMemo, useState, type ChangeEvent, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type ChangeEvent, type ReactNode } from 'react'
 import type {
   LiveRunState,
+  NodeDefinitionSummary,
   NodeLiveStream,
   NodeTraceRecord,
   RunHistoryEntry,
@@ -15,7 +16,7 @@ import type {
   WorkflowManifest,
   WorkflowNodeInstance,
 } from '../types.ts'
-import type { NodeHarnessLocaleKey } from './locales.ts'
+import { CATEGORY_LABELS, NODE_TYPE_I18N, type NodeHarnessLocaleKey, type NodeHarnessUiLang } from './locales.ts'
 import { RichPreviewBox } from './RichPreviewBox.tsx'
 import css from './NodeHarnessPage.module.css'
 
@@ -23,8 +24,12 @@ type LocalTranslateFn = (key: NodeHarnessLocaleKey, vars?: Readonly<Record<strin
 
 export interface TraceInspectorProps {
   readonly t: LocalTranslateFn
+  readonly lang: NodeHarnessUiLang
   readonly workflow: WorkflowDocument
   readonly selectedNode: WorkflowNodeInstance | null
+  readonly selectedNodeDef?: NodeDefinitionSummary | undefined
+  readonly requestedTab?: 'trace' | 'help' | undefined
+  readonly requestedTabSeq?: number | undefined
   readonly liveRun: LiveRunState | null
   readonly compareRun: LiveRunState | null
   readonly recentRuns: readonly RunHistoryEntry[]
@@ -34,7 +39,7 @@ export interface TraceInspectorProps {
   readonly onClose: () => void
 }
 
-type InspectorTab = 'trace' | 'output' | 'diff' | 'manifest'
+type InspectorTab = 'trace' | 'output' | 'diff' | 'manifest' | 'help'
 
 interface LineDiffRow {
   readonly kind: 'same' | 'add' | 'del'
@@ -292,8 +297,12 @@ function renderLiveStreamBody(stream: NodeLiveStream, t: LocalTranslateFn): Reac
 /** Right-side Transparency Inspector with Node Trace, Final Output, Run Diff, and Manifest tabs. */
 export function TraceInspector({
   t,
+  lang,
   workflow,
   selectedNode,
+  selectedNodeDef,
+  requestedTab,
+  requestedTabSeq,
   liveRun,
   compareRun,
   recentRuns,
@@ -303,6 +312,11 @@ export function TraceInspector({
   onClose,
 }: TraceInspectorProps): ReactNode {
   const [tab, setTab] = useState<InspectorTab>('trace')
+  useEffect(() => {
+    if (requestedTab !== undefined && requestedTabSeq !== undefined && requestedTabSeq > 0) {
+      setTab(requestedTab)
+    }
+  }, [requestedTab, requestedTabSeq])
   const selectedTrace = selectedNode !== null ? liveRun?.tracesByNodeId[selectedNode.id] : undefined
   const selectedStatus = selectedNode !== null ? liveRun?.nodeStatuses[selectedNode.id] : undefined
   const selectedLiveStream = selectedNode !== null ? liveRun?.liveStreamsByNodeId?.[selectedNode.id] : undefined
@@ -346,7 +360,7 @@ export function TraceInspector({
       <div className={css.inspectorHeader}>
         <div className={css.inspectorHeaderTitle}>
           <span>{t('inspectorTitle')}</span>
-          {selectedNode !== null && tab === 'trace' && (
+          {selectedNode !== null && (tab === 'trace' || tab === 'help') && (
             <span className={css.inspectorNodeBadge} title={selectedNode.label ?? selectedNode.id}>
               {selectedNode.label ?? selectedNode.id}
             </span>
@@ -393,6 +407,15 @@ export function TraceInspector({
           onClick={() => { setTab('manifest') }}
         >
           {t('inspectorTabManifest')}
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'help'}
+          className={`${css.inspectorTab} ${tab === 'help' ? css.inspectorTabActive : ''}`}
+          onClick={() => { setTab('help') }}
+        >
+          {t('inspectorTabHelp')}
         </button>
       </div>
 
@@ -728,6 +751,117 @@ export function TraceInspector({
               />
             </label>
           </div>
+        </div>
+      )}
+      {tab === 'help' && (
+        <div className={css.inspectorBody}>
+          {selectedNode === null || selectedNodeDef === undefined ? (
+            <div className={css.inspectorEmpty}>{t('selectNodeHint')}</div>
+          ) : (
+            (() => {
+              const i18nEntry = NODE_TYPE_I18N[lang][selectedNodeDef.type]
+              const displayTitle = i18nEntry?.title ?? selectedNodeDef.title
+              const primaryDesc = i18nEntry?.description ?? selectedNodeDef.description
+              const secondaryDesc = i18nEntry !== undefined && i18nEntry.description !== selectedNodeDef.description
+                ? selectedNodeDef.description
+                : undefined
+              return (
+                <>
+                  <div className={css.helpHeroCard}>
+                    <div className={css.helpCategory}>{CATEGORY_LABELS[lang][selectedNodeDef.category]}</div>
+                    <div className={css.helpTitle}>{displayTitle}</div>
+                    <code className={css.helpTypeId}>{selectedNodeDef.type}</code>
+                    <p className={css.helpDesc}>{primaryDesc}</p>
+                    {secondaryDesc !== undefined && (
+                      <p className={css.helpSubDesc}>{secondaryDesc}</p>
+                    )}
+                  </div>
+
+                  <div className={css.traceSection}>
+                    <div className={css.traceSectionTitle}>{`${t('helpInputsTitle')} (${String(selectedNodeDef.inputs.length)})`}</div>
+                    {selectedNodeDef.inputs.length === 0 ? (
+                      <div className={css.helpEmptyLine}>{t('helpNoInputs')}</div>
+                    ) : (
+                      <div className={css.helpItemList}>
+                        {selectedNodeDef.inputs.map(port => (
+                          <div key={port.id} className={css.helpItemCard}>
+                            <div className={css.helpItemHeader}>
+                              <span className={css.helpItemName}>{port.label}</span>
+                              <span className={css.helpItemMeta}>{port.type}</span>
+                              {port.required === true && (
+                                <span className={css.helpRequiredPill}>{t('helpRequiredBadge')}</span>
+                              )}
+                            </div>
+                            <code className={css.helpItemKey}>{`port: ${port.id}`}</code>
+                            {port.description !== undefined && (
+                              <div className={css.helpItemDesc}>{port.description}</div>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className={css.traceSection}>
+                    <div className={css.traceSectionTitle}>{`${t('helpOutputsTitle')} (${String(selectedNodeDef.outputs.length)})`}</div>
+                    {selectedNodeDef.outputs.length === 0 ? (
+                      <div className={css.helpEmptyLine}>{t('helpNoOutputs')}</div>
+                    ) : (
+                      <div className={css.helpItemList}>
+                        {selectedNodeDef.outputs.map(port => (
+                          <div key={port.id} className={css.helpItemCard}>
+                            <div className={css.helpItemHeader}>
+                              <span className={css.helpItemName}>{port.label}</span>
+                              <span className={css.helpItemMeta}>{port.type}</span>
+                            </div>
+                            <code className={css.helpItemKey}>{`port: ${port.id}`}</code>
+                            {port.description !== undefined && (
+                              <div className={css.helpItemDesc}>{port.description}</div>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className={css.traceSection}>
+                    <div className={css.traceSectionTitle}>{`${t('helpSettingsTitle')} (${String(selectedNodeDef.widgets.length)})`}</div>
+                    {selectedNodeDef.widgets.length === 0 ? (
+                      <div className={css.helpEmptyLine}>{t('helpNoSettings')}</div>
+                    ) : (
+                      <div className={css.helpItemList}>
+                        {selectedNodeDef.widgets.map((widget) => {
+                          const defStr = typeof widget.defaultValue === 'string'
+                            ? (widget.defaultValue.length > 0 ? widget.defaultValue : '""')
+                            : String(widget.defaultValue)
+                          return (
+                            <div key={widget.key} className={css.helpItemCard}>
+                              <div className={css.helpItemHeader}>
+                                <span className={css.helpItemName}>{widget.label}</span>
+                                <span className={css.helpItemMeta}>{widget.type}</span>
+                                {widget.advanced === true && (
+                                  <span className={css.helpAdvPill}>{t('advancedLabel')}</span>
+                                )}
+                              </div>
+                              <code className={css.helpItemKey}>{`${widget.key} · ${t('helpDefaultLabel')}: ${defStr}`}</code>
+                              {widget.description !== undefined && (
+                                <div className={css.helpItemDesc}>{widget.description}</div>
+                              )}
+                              {widget.options !== undefined && widget.options.length > 0 && (
+                                <div className={css.helpOptionsLine}>
+                                  {`${t('helpOptionsLabel')}: ${widget.options.map(o => `${o.value} (${o.label})`).join(', ')}`}
+                                </div>
+                              )}
+                            </div>
+                          )
+                        })}
+                      </div>
+                    )}
+                  </div>
+                </>
+              )
+            })()
+          )}
         </div>
       )}
     </aside>

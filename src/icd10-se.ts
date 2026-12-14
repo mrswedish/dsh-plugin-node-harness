@@ -145,6 +145,59 @@ export const ICD10_SE_SUBSET: readonly Icd10SeEntry[] = [
   { code: 'R51.9', nameSv: 'Huvudvärk', chapter: 'XVIII', category3: 'R51', clinicalGroup: 'Symtom / Primärvård' },
   { code: 'R55.9', nameSv: 'Synkope och kollaps (svimning)', chapter: 'XVIII', category3: 'R55', clinicalGroup: 'Symtom / Akut' },
   { code: 'T78.2', nameSv: 'Anafylaktisk chock, ospecificerad', chapter: 'XIX', category3: 'T78', clinicalGroup: 'Akutmedicin' },
+
+  // Kap III (D) Blodets sjukdomar + Kap IV (E) Lipider/Elektrolyter + Kap V (F) Psykiatri
+  { code: 'D50.9', nameSv: 'Järnbristanemi, ospecificerad', chapter: 'III', category3: 'D50', clinicalGroup: 'Hematologi / Primärvård' },
+  { code: 'D64.9', nameSv: 'Anemi, ospecificerad', chapter: 'III', category3: 'D64', clinicalGroup: 'Hematologi' },
+  { code: 'E78.5', nameSv: 'Hyperlipidemi, ospecificerad', chapter: 'IV', category3: 'E78', clinicalGroup: 'Primärvård / Kardiologi' },
+  { code: 'E87.1', nameSv: 'Hypo-osmolalitet och hyponatremi', chapter: 'IV', category3: 'E87', clinicalGroup: 'Medicin / Akut' },
+  { code: 'E87.5', nameSv: 'Hyperkalemi', chapter: 'IV', category3: 'E87', clinicalGroup: 'Medicin / Akut' },
+  { code: 'F32.9', nameSv: 'Depressiv episod, ospecificerad', chapter: 'V', category3: 'F32', clinicalGroup: 'Psykiatri / Primärvård' },
+  { code: 'F41.0', nameSv: 'Paniksyndrom', chapter: 'V', category3: 'F41', clinicalGroup: 'Psykiatri / Primärvård' },
+  { code: 'F41.1', nameSv: 'Generaliserat ångestsyndrom', chapter: 'V', category3: 'F41', clinicalGroup: 'Psykiatri / Primärvård' },
+  { code: 'F43.0', nameSv: 'Akut stressreaktion', chapter: 'V', category3: 'F43', clinicalGroup: 'Psykiatri / Primärvård' },
+
+  // Kap VII/VIII (H) Ögon & Öron + Kap IX (I) Kardiologi/Kärl + Kap X (J) ÖNH
+  { code: 'H10.9', nameSv: 'Konjunktivit (ögoninflammation), ospecificerad', chapter: 'VII', category3: 'H10', clinicalGroup: 'Ögon / Primärvård' },
+  { code: 'H66.9', nameSv: 'Otit / mellanöreinflammation, ospecificerad', chapter: 'VIII', category3: 'H66', clinicalGroup: 'ÖNH / Primärvård' },
+  { code: 'I25.9', nameSv: 'Kronisk ischemisk hjärtsjukdom, ospecificerad', chapter: 'IX', category3: 'I25', clinicalGroup: 'Kardiologi' },
+  { code: 'I47.1', nameSv: 'Supraventrikulär takykardi', chapter: 'IX', category3: 'I47', clinicalGroup: 'Kardiologi / Akut' },
+  { code: 'I49.9', nameSv: 'Hjärtarytmi, ospecificerad', chapter: 'IX', category3: 'I49', clinicalGroup: 'Kardiologi' },
+  { code: 'I70.2', nameSv: 'Ateroskleros i extremitetsartärer (claudicatio/kritisk ischemi)', chapter: 'IX', category3: 'I70', clinicalGroup: 'Kärlkirurgi' },
+  { code: 'I71.4', nameSv: 'Abdominellt aortaaneurysm utan uppgift om bristning', chapter: 'IX', category3: 'I71', clinicalGroup: 'Kärlkirurgi / Akut' },
+  { code: 'I80.0', nameSv: 'Flebit och tromboflebit i ytliga kärl i nedre extremitet', chapter: 'IX', category3: 'I80', clinicalGroup: 'Kärl / Primärvård' },
+  { code: 'J01.9', nameSv: 'Akut sinuit (bihåleinflammation), ospecificerad', chapter: 'X', category3: 'J01', clinicalGroup: 'ÖNH / Primärvård' },
+  { code: 'J04.0', nameSv: 'Akut laryngit', chapter: 'X', category3: 'J04', clinicalGroup: 'ÖNH / Primärvård' },
+
+  // Kap XI (K) Buk/Kirurgi + Kap XII (L) Hud + Kap XIII (M) Ortopedi + Kap XIV/XV (N/O)
+  { code: 'K35.9', nameSv: 'Akut appendicit utan uppgift om peritonit (äldre synonym)', chapter: 'XI', category3: 'K35', clinicalGroup: 'Kirurgi / Akut' },
+  { code: 'K40.9', nameSv: 'Enkelsidigt ljumskbråck utan inklämning eller gangrän', chapter: 'XI', category3: 'K40', clinicalGroup: 'Kirurgi / Primärvård' },
+  { code: 'K56.6', nameSv: 'Annan och ospecificerad tarmobstruktion (ileus)', chapter: 'XI', category3: 'K56', clinicalGroup: 'Kirurgi / Akut' },
+  { code: 'K92.2', nameSv: 'Gastrointestinal blödning, ospecificerad', chapter: 'XI', category3: 'K92', clinicalGroup: 'Gastro / Akut' },
+  { code: 'L03.9', nameSv: 'Cellulit / flegmone, ospecificerad', chapter: 'XII', category3: 'L03', clinicalGroup: 'Hud / Infektion' },
+  { code: 'L20.9', nameSv: 'Atopiskt eksem, ospecificerat', chapter: 'XII', category3: 'L20', clinicalGroup: 'Hud / Primärvård' },
+  { code: 'L50.9', nameSv: 'Urtikaria (nässelfeber), ospecificerad', chapter: 'XII', category3: 'L50', clinicalGroup: 'Hud / Akut' },
+  { code: 'M16.9', nameSv: 'Koxartros (höftledsartros), ospecificerad', chapter: 'XIII', category3: 'M16', clinicalGroup: 'Ortopedi / Primärvård' },
+  { code: 'M17.9', nameSv: 'Gonartros (knäledsartros), ospecificerad', chapter: 'XIII', category3: 'M17', clinicalGroup: 'Ortopedi / Primärvård' },
+  { code: 'M75.0', nameSv: 'Adhesiv kapsulit i skulderled (frusen skuldra)', chapter: 'XIII', category3: 'M75', clinicalGroup: 'Ortopedi / Primärvård' },
+  { code: 'M77.1', nameSv: 'Lateral epikondylit (tennisarmbåge)', chapter: 'XIII', category3: 'M77', clinicalGroup: 'Ortopedi / Primärvård' },
+  { code: 'N41.0', nameSv: 'Akut prostatit', chapter: 'XIV', category3: 'N41', clinicalGroup: 'Urologi / Akut' },
+  { code: 'N45.9', nameSv: 'Orkit, epididymit och epididymo-orkit utan abscess', chapter: 'XIV', category3: 'N45', clinicalGroup: 'Urologi / Akut' },
+  { code: 'O00.9', nameSv: 'Utomkvedshavandeskap (extrauterin graviditet), ospecificerat', chapter: 'XV', category3: 'O00', clinicalGroup: 'Gynekologi / Akut' },
+
+  // Kap XVIII/XIX/XXII (R/S/T/U) Akutsymtom, Frakturer, Trauma & COVID-19
+  { code: 'R00.2', nameSv: 'Hjärtklappning (palpitationer)', chapter: 'XVIII', category3: 'R00', clinicalGroup: 'Symtom / Kardiologi' },
+  { code: 'R11.9', nameSv: 'Illamående och kräkningar', chapter: 'XVIII', category3: 'R11', clinicalGroup: 'Symtom' },
+  { code: 'R31.9', nameSv: 'Hematuri, ospecificerad', chapter: 'XVIII', category3: 'R31', clinicalGroup: 'Symtom / Urologi' },
+  { code: 'R53.9', nameSv: 'Sjukdomskänsla och trötthet', chapter: 'XVIII', category3: 'R53', clinicalGroup: 'Symtom / Primärvård' },
+  { code: 'R56.0', nameSv: 'Feberkramper', chapter: 'XVIII', category3: 'R56', clinicalGroup: 'Pediatrik / Akut' },
+  { code: 'S06.0', nameSv: 'Hjärnskakning (commotio cerebri)', chapter: 'XIX', category3: 'S06', clinicalGroup: 'Trauma / Akut' },
+  { code: 'S52.5', nameSv: 'Fraktur på distala radius (handledsfraktur)', chapter: 'XIX', category3: 'S52', clinicalGroup: 'Ortopedi / Akut' },
+  { code: 'S72.0', nameSv: 'Lårbenshalsfraktur (collum femoris-fraktur)', chapter: 'XIX', category3: 'S72', clinicalGroup: 'Ortopedi / Akut' },
+  { code: 'S82.8', nameSv: 'Fraktur på andra delar av underben (inkl. fotledsfraktur)', chapter: 'XIX', category3: 'S82', clinicalGroup: 'Ortopedi / Akut' },
+  { code: 'S93.4', nameSv: 'Distorsion (stukning) i fotled', chapter: 'XIX', category3: 'S93', clinicalGroup: 'Ortopedi / Primärvård' },
+  { code: 'T78.4', nameSv: 'Allergisk reaktion, ospecificerad', chapter: 'XIX', category3: 'T78', clinicalGroup: 'Akutmedicin' },
+  { code: 'U07.1', nameSv: 'Covid-19 med påvisat virus', chapter: 'XXII', category3: 'U07', clinicalGroup: 'Infektion' },
 ]
 
 /** US `ICD-10-CM` prefixes whose Swedish `ICD-10-SE` equivalents live in another 3-char category. */
@@ -209,10 +262,95 @@ export function parseIcd10SeRegistryJson(raw: string): readonly Icd10SeEntry[] {
   return entries.length > 0 ? entries : ICD10_SE_SUBSET
 }
 
+function stripCsvQuotes(cell: string): string {
+  const trimmed = cell.trim()
+  if (trimmed.startsWith('"') && trimmed.endsWith('"') && trimmed.length >= 2) {
+    return trimmed.slice(1, -1).replaceAll('""', '"').trim()
+  }
+  return trimmed
+}
+
 /**
- * Validate `rawCode` against the Swedish `ICD-10-SE` subset and resolve valid
- * Swedish sibling codes under the same 3-character prefix (plus US `ICD-10-CM`
- * cross-chapter mappings such as `I82.401` -> `I80.2`).
+ * Parse an official Socialstyrelsen `ICD-10-SE` tabular file (`.tsv`, `.txt`, or `.csv`)
+ * supporting ~33,000 full Swedish codes without modifying plugin code.
+ */
+export function parseIcd10SeTabular(raw: string): readonly Icd10SeEntry[] {
+  const clean = raw.replace(/^\uFEFF/u, '')
+  const lines = clean.split(/\r?\n/u).filter(line => line.trim().length > 0)
+  if (lines.length === 0) return ICD10_SE_SUBSET
+
+  const headerLine = lines[0] ?? ''
+  const sep = headerLine.includes('\t') ? '\t' : headerLine.includes(';') ? ';' : ','
+  const firstCols = headerLine.split(sep).map(stripCsvQuotes)
+  const lowerCols = firstCols.map(c => c.toLowerCase())
+
+  let codeIdx = lowerCols.findIndex(c => c === 'kod' || c === 'code' || c === 'icd10' || c === 'icd10se')
+  let nameIdx = lowerCols.findIndex(c => c === 'kodtext' || c === 'benämning' || c === 'titel' || c === 'namesv' || c === 'text' || c === 'beskrivning')
+  const chapterIdx = lowerCols.findIndex(c => c === 'kapitel' || c === 'chapter')
+  const cat3Idx = lowerCols.findIndex(c => c === 'kategori' || c === 'category3' || c === 'treställig')
+  const groupIdx = lowerCols.findIndex(c => c === 'grupp' || c === 'clinicalgroup' || c === 'avsnitt')
+
+  const hasHeader = codeIdx >= 0 || nameIdx >= 0
+  if (codeIdx < 0) codeIdx = 0
+  if (nameIdx < 0) nameIdx = 1
+
+  const entries: Icd10SeEntry[] = []
+  const startRow = hasHeader ? 1 : 0
+  for (let i = startRow; i < lines.length; i += 1) {
+    const line = lines[i]
+    if (line === undefined) continue
+    const cols = line.split(sep).map(stripCsvQuotes)
+    const rawCode = cols[codeIdx] ?? ''
+    const nameSv = cols[nameIdx] ?? ''
+    const code = normalizeIcd10Code(rawCode)
+    if (!/^[A-Z]\d{2}(?:\.[0-9A-Z]{1,2})?$/u.test(code) || nameSv.length === 0) continue
+    entries.push({
+      code,
+      nameSv,
+      chapter: chapterIdx >= 0 ? (cols[chapterIdx] ?? '') : '',
+      category3: cat3Idx >= 0 && (cols[cat3Idx] ?? '').length >= 3
+        ? (cols[cat3Idx] ?? '').slice(0, 3).toUpperCase()
+        : code.slice(0, 3),
+      clinicalGroup: groupIdx >= 0 && (cols[groupIdx] ?? '').length > 0
+        ? (cols[groupIdx] ?? '')
+        : 'ICD-10-SE',
+    })
+  }
+  return entries.length > 0 ? entries : ICD10_SE_SUBSET
+}
+
+interface Icd10SeIndex {
+  readonly byCode: ReadonlyMap<string, Icd10SeEntry>
+  readonly byCategory3: ReadonlyMap<string, readonly Icd10SeEntry[]>
+}
+
+const INDEX_CACHE = new WeakMap<readonly Icd10SeEntry[], Icd10SeIndex>()
+
+function getOrBuildIndex(entries: readonly Icd10SeEntry[]): Icd10SeIndex {
+  const cached = INDEX_CACHE.get(entries)
+  if (cached !== undefined) return cached
+  const byCode = new Map<string, Icd10SeEntry>()
+  const byCategory3 = new Map<string, Icd10SeEntry[]>()
+  for (const entry of entries) {
+    const upper = entry.code.toUpperCase()
+    if (!byCode.has(upper)) byCode.set(upper, entry)
+    const cat3 = entry.category3.toUpperCase()
+    const bucket = byCategory3.get(cat3)
+    if (bucket !== undefined) {
+      bucket.push(entry)
+    } else {
+      byCategory3.set(cat3, [entry])
+    }
+  }
+  const index: Icd10SeIndex = { byCode, byCategory3 }
+  INDEX_CACHE.set(entries, index)
+  return index
+}
+
+/**
+ * Validate `rawCode` against the Swedish `ICD-10-SE` registry (O(1) indexed,
+ * supporting both built-in ~149 codes and full ~33,000-code Socialstyrelsen
+ * TSV/CSV exports) and resolve valid Swedish sibling candidates.
  * @param rawCode - Candidate ICD code produced by a model.
  * @param entries - Optional custom registry list (defaults to `ICD10_SE_SUBSET`).
  * @returns Structured lookup verdict with sibling candidates and suggestion strings.
@@ -225,13 +363,14 @@ export function lookupIcd10Se(
   const category3Prefix = normalizedCode.slice(0, 3)
   const usLike = looksLikeUsIcd10CmCode(normalizedCode)
 
-  const exact = entries.find(entry => entry.code.toUpperCase() === normalizedCode)
-  const samePrefix = entries.filter(entry => entry.category3.toUpperCase() === category3Prefix)
+  const index = getOrBuildIndex(entries)
+  const exact = index.byCode.get(normalizedCode)
+  const samePrefix = index.byCategory3.get(category3Prefix) ?? []
 
   // Resolve cross-chapter US ICD-10-CM traps (e.g. I82.401 DVT leg -> Swedish I80.2).
   const crossHintCodes = US_TO_SE_CROSS_HINTS[category3Prefix] ?? []
   const crossEntries = crossHintCodes
-    .map(code => entries.find(entry => entry.code.toUpperCase() === code))
+    .map(code => index.byCode.get(code.toUpperCase()))
     .filter((entry): entry is Icd10SeEntry => entry !== undefined)
 
   const seenCodes = new Set<string>()
@@ -269,7 +408,7 @@ export function lookupIcd10Se(
   }
 }
 
-/** Load `.dsh-data/icd10_se_subset.json` from workspace when present, otherwise use built-in subset. */
+/** Load `.dsh-data/icd10_se_subset.json` or a full Socialstyrelsen TSV/CSV file from workspace when present. */
 export async function loadIcd10SeRegistry(
   readWorkspaceFile: (relativePath: string) => Promise<{ readonly content: string }>,
   relativePath = '.dsh-data/icd10_se_subset.json',
@@ -278,7 +417,11 @@ export async function loadIcd10SeRegistry(
   if (trimmed.length > 0) {
     try {
       const file = await readWorkspaceFile(trimmed)
-      return { entries: parseIcd10SeRegistryJson(file.content), source: trimmed }
+      const body = file.content.trimStart()
+      const entries = body.startsWith('{') || body.startsWith('[')
+        ? parseIcd10SeRegistryJson(file.content)
+        : parseIcd10SeTabular(file.content)
+      return { entries, source: trimmed }
     } catch {
       // Fall back to built-in Socialstyrelsen subset when workspace file is missing.
     }

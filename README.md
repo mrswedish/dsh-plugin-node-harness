@@ -28,8 +28,9 @@ Production AI pipelines rarely fail because a single prompt is slightly imperfec
 ## Key Highlights
 
 - **100% Standalone Cordis Plugin (`31` Nodes, `12` Workflows):** Mounts cleanly into DeepSeek Harness Web & Desktop via `sidebar.panellist`, the `main` workspace slot, `ctx.connection.rpc`, and `ctx.llm` — zero edits to `packages/core`, `packages/llm`, `packages/session`, or `apps/`.
+- **Built-in Node Help (`?`) & Trace Inspector Help Tab:** Click **`?`** on any node card (or switch to the **Help / Hjälp** tab in the Trace Inspector) to read full bilingual EN/SV descriptions of all inputs, outputs, and settings directly inside the UI.
 - **Swedish Clinical Diagnosis Testbed (MedGemma 2 vs. Gemma 4):**
-  - Includes a **104-code Swedish Socialstyrelsen `ICD-10-SE` subset registry** (`.dsh-data/icd10_se_subset.json`) with US `ICD-10-CM` drift detection and Swedish sibling resolution (e.g. catching `G43.909` → suggesting `G43.9`, or cross-chapter `I82.401` → `I80.2`).
+  - Includes a **149-code Swedish Socialstyrelsen `ICD-10-SE` subset registry** (`.dsh-data/icd10_se_subset.json`, plus tabular `.tsv`/`.csv` support ready for all ~33,000 official codes) with US `ICD-10-CM` drift detection and Swedish sibling resolution (e.g. catching `G43.909` → suggesting `G43.9`, or cross-chapter `I82.401` → `I80.2`).
   - **Two clinical 0-token guardrail nodes:** `transform.clinical_sv_bridge` (disambiguates `AF`, `HF`, `AT`, `BT`, `POX`, `u.a.`, `dunkömhet`, `släppömhet` and SI units `mmol/L`, `g/L`, `µmol/L` without mutating source text) and `gate.icd10_se_validator` (validates Swedish `ICD-10-SE`, Swedish clinical prose, `>=2` differentials, non-empty `redFlags`, and `triageLevel`, feeding valid candidates directly into `llm.self_repair`).
   - **Clinician-Friendly A/B Reviewer (`eval.clinical_ab_report`):** Translates raw JSON from two models into a plain-Swedish side-by-side comparison card showing diagnosis, official Socialstyrelsen `ICD-10-SE` label, triage urgency (`AKUT` / `SKYNDSAMT` / `PRIMÄRVÅRD` with patient-safety mismatch alerts), optional **blind review** (`Modell X` / `Modell Y`), and a printable standalone **HTML report** (`output/klinisk-jamforelse.html`).
   - **Visible Editable Scenario Library (`clinical-scenarios/`):** 12 fictitious Swedish clinical vignettes under `clinical-scenarios/cases/01–12*.md` (zero ICD/triage leakage inside `.md` files) paired with Excel/Numbers-friendly `clinical-scenarios/scenarios.csv`.
@@ -40,6 +41,18 @@ Production AI pipelines rarely fail because a single prompt is slightly imperfec
 - **Multi-Format Document & Scanned-PDF OCR Reader (0 extra deps):** Extracts text from **`.docx`**, **`.pptx`**, **`.xlsx`**, **`.pdf`** (with automatic local `pdftoppm` + `tesseract` OCR fallback for scanned image PDFs), **`.png`/`.jpg`/`.webp`/`.tiff`**, **`.csv`**, **`.tsv`**, **`.vtt`**, **`.srt`**, **`.html`**, **`.xml`**, **`.rtf`**, **`.json`**, **`.jsonl`**, **`.yaml`**, **`.md`**, and **`.txt`**.
 - **1-Click Export Standalone Module (CLI + REST API + Library, 0 npm deps):** Click **File → Export module…** to compile any workflow + its referenced `.dsh-examples/`, `.dsh-data/`, or sub-workflows into a portable Node.js ≥ 22 folder (`runtime.mjs`, `index.mjs`, `cli.mjs`, `server.mjs`, `workflow.json`, `assets/`, `README.md`) that runs outside DeepSeek Harness with **zero `npm install`**.
 - **First-Class Local Model Support (Ollama / MLX):** Includes native Ollama `/api/chat` `think: false` handling when `Thinking: Off` is selected on an Ollama route, plus a 1-second live elapsed timer, 30-second stall warning banner, and optional per-node `firstTokenTimeoutSec`.
+
+---
+
+## Documentation Subpages (`docs/`)
+
+| Guide | English | Svenska |
+|---|---|---|
+| **Documentation Hub** | [docs/README.md](docs/README.md) | [docs/README.md](docs/README.md) |
+| **Complete 31-Node Reference (Inputs, Outputs & Settings)** | [Node Reference (EN)](docs/nodes/en/README.md) | [Nodreferens (SV)](docs/nodes/sv/README.md) |
+| **File Formats (When JSON vs CSV / MD / TSV)** | [File Formats Guide](docs/file-formats.md) | [Filformat & JSON-guide](docs/file-formats.sv.md) |
+| **Workflow Guides** | [General Workflows (EN)](docs/workflows/en/README.md) | [Alla 12 Arbetsflöden (SV)](docs/workflows/sv/README.md) |
+| **Swedish Clinical Testbed (MedGemma 2 vs. Gemma 4)** | *(Swedish-only against Swedish `ICD-10-SE`)* | [**Klinisk Testbädd — Översikt & 33 000 koder**](docs/workflows/sv/klinisk-oversikt.md) |
 
 ---
 
@@ -207,8 +220,8 @@ When bootstrapped in any workspace, Node Harness non-destructively seeds (and sa
   - `cases/01–12*.md` — 12 fictitious clinical vignettes with zero ground-truth leakage inside `.md` files.
   - `scenarios.csv` — Excel/Numbers-editable facit mapping (`expectedIcd10Se`, `expectedTriage`, `requiredKeywords`, `redFlagsKeywords`).
 - **Clinical & Document Seed Data (`.dsh-data/`, `.dsh-examples/`, `.dsh-evals/`):**
-  - `.dsh-data/icd10_se_subset.json` — 104 Swedish Socialstyrelsen `ICD-10-SE` primary-care and acute-medicine codes.
-  - `.dsh-examples/sv_clinical_guidelines_seed.json` — 6 contrastive clinical reference examples (`N30.0` vs `N10.9`, `G44.2` vs `I60.9`, `J20.9` vs `J18.9`).
+  - `.dsh-data/icd10_se_subset.json` — 149 Swedish Socialstyrelsen `ICD-10-SE` primary-care and acute-medicine codes (plus `parseIcd10SeTabular` `.tsv`/`.csv` support for scaling to the full ~33,000-code official registry).
+  - `.dsh-examples/sv_clinical_guidelines_seed.json` — 12 contrastive clinical reference examples (`N30.0` vs `N10.9`, `G44.2` vs `I60.9`, `J20.9` vs `J18.9`, `I21.9` vs `R07.8`, `I26.9` vs `J44.1`, `I63.9` vs `G45.9`).
   - `.dsh-evals/sv_clinical_diagnos_dev.jsonl` — 8-case JSONL clinical evaluation set (supersetted in `clinical-scenarios/` to 12 cases).
   - `doc_classification_seed.json`, `meeting-examples.json`, and `doc_classification_dev.jsonl` — Document classification & meeting starter banks.
 - **Outer Meta-Harness Skill (`skills/meta-harness-optimizer/SKILL.md`):**

@@ -732,6 +732,321 @@
       "chapter": "XIX",
       "category3": "T78",
       "clinicalGroup": "Akutmedicin"
+    },
+    {
+      "code": "D50.9",
+      "nameSv": "Järnbristanemi, ospecificerad",
+      "chapter": "III",
+      "category3": "D50",
+      "clinicalGroup": "Hematologi / Primärvård"
+    },
+    {
+      "code": "D64.9",
+      "nameSv": "Anemi, ospecificerad",
+      "chapter": "III",
+      "category3": "D64",
+      "clinicalGroup": "Hematologi"
+    },
+    {
+      "code": "E78.5",
+      "nameSv": "Hyperlipidemi, ospecificerad",
+      "chapter": "IV",
+      "category3": "E78",
+      "clinicalGroup": "Primärvård / Kardiologi"
+    },
+    {
+      "code": "E87.1",
+      "nameSv": "Hypo-osmolalitet och hyponatremi",
+      "chapter": "IV",
+      "category3": "E87",
+      "clinicalGroup": "Medicin / Akut"
+    },
+    {
+      "code": "E87.5",
+      "nameSv": "Hyperkalemi",
+      "chapter": "IV",
+      "category3": "E87",
+      "clinicalGroup": "Medicin / Akut"
+    },
+    {
+      "code": "F32.9",
+      "nameSv": "Depressiv episod, ospecificerad",
+      "chapter": "V",
+      "category3": "F32",
+      "clinicalGroup": "Psykiatri / Primärvård"
+    },
+    {
+      "code": "F41.0",
+      "nameSv": "Paniksyndrom",
+      "chapter": "V",
+      "category3": "F41",
+      "clinicalGroup": "Psykiatri / Primärvård"
+    },
+    {
+      "code": "F41.1",
+      "nameSv": "Generaliserat ångestsyndrom",
+      "chapter": "V",
+      "category3": "F41",
+      "clinicalGroup": "Psykiatri / Primärvård"
+    },
+    {
+      "code": "F43.0",
+      "nameSv": "Akut stressreaktion",
+      "chapter": "V",
+      "category3": "F43",
+      "clinicalGroup": "Psykiatri / Primärvård"
+    },
+    {
+      "code": "H10.9",
+      "nameSv": "Konjunktivit (ögoninflammation), ospecificerad",
+      "chapter": "VII",
+      "category3": "H10",
+      "clinicalGroup": "Ögon / Primärvård"
+    },
+    {
+      "code": "H66.9",
+      "nameSv": "Otit / mellanöreinflammation, ospecificerad",
+      "chapter": "VIII",
+      "category3": "H66",
+      "clinicalGroup": "ÖNH / Primärvård"
+    },
+    {
+      "code": "I25.9",
+      "nameSv": "Kronisk ischemisk hjärtsjukdom, ospecificerad",
+      "chapter": "IX",
+      "category3": "I25",
+      "clinicalGroup": "Kardiologi"
+    },
+    {
+      "code": "I47.1",
+      "nameSv": "Supraventrikulär takykardi",
+      "chapter": "IX",
+      "category3": "I47",
+      "clinicalGroup": "Kardiologi / Akut"
+    },
+    {
+      "code": "I49.9",
+      "nameSv": "Hjärtarytmi, ospecificerad",
+      "chapter": "IX",
+      "category3": "I49",
+      "clinicalGroup": "Kardiologi"
+    },
+    {
+      "code": "I70.2",
+      "nameSv": "Ateroskleros i extremitetsartärer (claudicatio/kritisk ischemi)",
+      "chapter": "IX",
+      "category3": "I70",
+      "clinicalGroup": "Kärlkirurgi"
+    },
+    {
+      "code": "I71.4",
+      "nameSv": "Abdominellt aortaaneurysm utan uppgift om bristning",
+      "chapter": "IX",
+      "category3": "I71",
+      "clinicalGroup": "Kärlkirurgi / Akut"
+    },
+    {
+      "code": "I80.0",
+      "nameSv": "Flebit och tromboflebit i ytliga kärl i nedre extremitet",
+      "chapter": "IX",
+      "category3": "I80",
+      "clinicalGroup": "Kärl / Primärvård"
+    },
+    {
+      "code": "J01.9",
+      "nameSv": "Akut sinuit (bihåleinflammation), ospecificerad",
+      "chapter": "X",
+      "category3": "J01",
+      "clinicalGroup": "ÖNH / Primärvård"
+    },
+    {
+      "code": "J04.0",
+      "nameSv": "Akut laryngit",
+      "chapter": "X",
+      "category3": "J04",
+      "clinicalGroup": "ÖNH / Primärvård"
+    },
+    {
+      "code": "K35.9",
+      "nameSv": "Akut appendicit utan uppgift om peritonit (äldre synonym)",
+      "chapter": "XI",
+      "category3": "K35",
+      "clinicalGroup": "Kirurgi / Akut"
+    },
+    {
+      "code": "K40.9",
+      "nameSv": "Enkelsidigt ljumskbråck utan inklämning eller gangrän",
+      "chapter": "XI",
+      "category3": "K40",
+      "clinicalGroup": "Kirurgi / Primärvård"
+    },
+    {
+      "code": "K56.6",
+      "nameSv": "Annan och ospecificerad tarmobstruktion (ileus)",
+      "chapter": "XI",
+      "category3": "K56",
+      "clinicalGroup": "Kirurgi / Akut"
+    },
+    {
+      "code": "K92.2",
+      "nameSv": "Gastrointestinal blödning, ospecificerad",
+      "chapter": "XI",
+      "category3": "K92",
+      "clinicalGroup": "Gastro / Akut"
+    },
+    {
+      "code": "L03.9",
+      "nameSv": "Cellulit / flegmone, ospecificerad",
+      "chapter": "XII",
+      "category3": "L03",
+      "clinicalGroup": "Hud / Infektion"
+    },
+    {
+      "code": "L20.9",
+      "nameSv": "Atopiskt eksem, ospecificerat",
+      "chapter": "XII",
+      "category3": "L20",
+      "clinicalGroup": "Hud / Primärvård"
+    },
+    {
+      "code": "L50.9",
+      "nameSv": "Urtikaria (nässelfeber), ospecificerad",
+      "chapter": "XII",
+      "category3": "L50",
+      "clinicalGroup": "Hud / Akut"
+    },
+    {
+      "code": "M16.9",
+      "nameSv": "Koxartros (höftledsartros), ospecificerad",
+      "chapter": "XIII",
+      "category3": "M16",
+      "clinicalGroup": "Ortopedi / Primärvård"
+    },
+    {
+      "code": "M17.9",
+      "nameSv": "Gonartros (knäledsartros), ospecificerad",
+      "chapter": "XIII",
+      "category3": "M17",
+      "clinicalGroup": "Ortopedi / Primärvård"
+    },
+    {
+      "code": "M75.0",
+      "nameSv": "Adhesiv kapsulit i skulderled (frusen skuldra)",
+      "chapter": "XIII",
+      "category3": "M75",
+      "clinicalGroup": "Ortopedi / Primärvård"
+    },
+    {
+      "code": "M77.1",
+      "nameSv": "Lateral epikondylit (tennisarmbåge)",
+      "chapter": "XIII",
+      "category3": "M77",
+      "clinicalGroup": "Ortopedi / Primärvård"
+    },
+    {
+      "code": "N41.0",
+      "nameSv": "Akut prostatit",
+      "chapter": "XIV",
+      "category3": "N41",
+      "clinicalGroup": "Urologi / Akut"
+    },
+    {
+      "code": "N45.9",
+      "nameSv": "Orkit, epididymit och epididymo-orkit utan abscess",
+      "chapter": "XIV",
+      "category3": "N45",
+      "clinicalGroup": "Urologi / Akut"
+    },
+    {
+      "code": "O00.9",
+      "nameSv": "Utomkvedshavandeskap (extrauterin graviditet), ospecificerat",
+      "chapter": "XV",
+      "category3": "O00",
+      "clinicalGroup": "Gynekologi / Akut"
+    },
+    {
+      "code": "R00.2",
+      "nameSv": "Hjärtklappning (palpitationer)",
+      "chapter": "XVIII",
+      "category3": "R00",
+      "clinicalGroup": "Symtom / Kardiologi"
+    },
+    {
+      "code": "R11.9",
+      "nameSv": "Illamående och kräkningar",
+      "chapter": "XVIII",
+      "category3": "R11",
+      "clinicalGroup": "Symtom"
+    },
+    {
+      "code": "R31.9",
+      "nameSv": "Hematuri, ospecificerad",
+      "chapter": "XVIII",
+      "category3": "R31",
+      "clinicalGroup": "Symtom / Urologi"
+    },
+    {
+      "code": "R53.9",
+      "nameSv": "Sjukdomskänsla och trötthet",
+      "chapter": "XVIII",
+      "category3": "R53",
+      "clinicalGroup": "Symtom / Primärvård"
+    },
+    {
+      "code": "R56.0",
+      "nameSv": "Feberkramper",
+      "chapter": "XVIII",
+      "category3": "R56",
+      "clinicalGroup": "Pediatrik / Akut"
+    },
+    {
+      "code": "S06.0",
+      "nameSv": "Hjärnskakning (commotio cerebri)",
+      "chapter": "XIX",
+      "category3": "S06",
+      "clinicalGroup": "Trauma / Akut"
+    },
+    {
+      "code": "S52.5",
+      "nameSv": "Fraktur på distala radius (handledsfraktur)",
+      "chapter": "XIX",
+      "category3": "S52",
+      "clinicalGroup": "Ortopedi / Akut"
+    },
+    {
+      "code": "S72.0",
+      "nameSv": "Lårbenshalsfraktur (collum femoris-fraktur)",
+      "chapter": "XIX",
+      "category3": "S72",
+      "clinicalGroup": "Ortopedi / Akut"
+    },
+    {
+      "code": "S82.8",
+      "nameSv": "Fraktur på andra delar av underben (inkl. fotledsfraktur)",
+      "chapter": "XIX",
+      "category3": "S82",
+      "clinicalGroup": "Ortopedi / Akut"
+    },
+    {
+      "code": "S93.4",
+      "nameSv": "Distorsion (stukning) i fotled",
+      "chapter": "XIX",
+      "category3": "S93",
+      "clinicalGroup": "Ortopedi / Primärvård"
+    },
+    {
+      "code": "T78.4",
+      "nameSv": "Allergisk reaktion, ospecificerad",
+      "chapter": "XIX",
+      "category3": "T78",
+      "clinicalGroup": "Akutmedicin"
+    },
+    {
+      "code": "U07.1",
+      "nameSv": "Covid-19 med påvisat virus",
+      "chapter": "XXII",
+      "category3": "U07",
+      "clinicalGroup": "Infektion"
     }
   ]
 }

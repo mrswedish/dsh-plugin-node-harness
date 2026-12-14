@@ -292,11 +292,14 @@ export function formatDevDatasetJsonl(): string {
 }
 
 /**
- * 6 separate fictitious Swedish clinical reference vignettes with `label` (`ICD-10-SE`)
+ * 12 separate fictitious Swedish clinical reference vignettes with `label` (`ICD-10-SE`)
  * forming intentional contrastive pairs for `context.tfidf_retriever` (`label_primed_contrastive`):
  * - `N30.0` (Akut cystit) vs `N10.9` (Akut pyelonefrit)
  * - `G44.2` (Spänningshuvudvärk) vs `I60.9` (Subaraknoidalblödning)
  * - `J20.9` (Akut bronkit) vs `J18.9` (Pneumoni)
+ * - `I21.9` (Akut hjärtinfarkt) vs `R07.8` (Muskuloskeletal bröstsmärta)
+ * - `I26.9` (Lungemboli) vs `J44.1` (KOL med akut exacerbation)
+ * - `I63.9` (Akut ischemisk stroke) vs `G45.9` (TIA)
  */
 export const SV_CLINICAL_SEED_EXAMPLES = [
   {
@@ -412,6 +415,120 @@ export const SV_CLINICAL_SEED_EXAMPLES = [
     metadata: { clinicalGroup: 'Luftvägar / Akut', setting: 'Akutmottagning' },
     score: 1.0,
     createdAt: '2026-12-13T18:00:00.000Z',
+  },
+  {
+    id: 'sv_clin_seed_i219_infarkt',
+    sha256: 'sv_clin_seed_i219_infarkt_v1',
+    title: 'Akut hjärtinfarkt med utstrålning & vegetativa symtom (I21.9)',
+    label: 'I21.9',
+    tags: ['bröstsmärta', 'hjärtinfarkt', 'aks', 'kallsvettig', 'kardiologi'],
+    input: 'Fiktiv anteckning: 59-årig man söker akut med tryckande retrosternal bröstsmärta sedan 40 minuter som strålar ut mot vänster skuldra och käke. Kallsvettig och illamående. BT 102/68, HF 102, AF 20, Pulm u.a.',
+    output: JSON.stringify({
+      primaryIcd10Se: 'I21.9',
+      diagnosisSv: 'Akut hjärtinfarkt, ospecificerad',
+      differentialDiagnoses: ['Instabil angina (I20.0)', 'Lungemboli (I26.9)', 'Aortadissektion'],
+      redFlags: ['Omedelbart EKG + högkänsligt troponin', 'Kardiogen chock eller ventrikulär arytmi'],
+      reasoningSv: 'Tryckande central bröstsmärta med typisk utstrålning och vegetativa symtom (kallsvettighet, illamående) inger stark misstanke om akut hjärtinfarkt (I21.9).',
+      triageLevel: 'AKUT',
+    }),
+    metadata: { clinicalGroup: 'Kardiologi / Akut', setting: 'Akutmottagning' },
+    score: 1.0,
+    createdAt: '2026-12-14T15:30:00.000Z',
+  },
+  {
+    id: 'sv_clin_seed_r078_brostkorg',
+    sha256: 'sv_clin_seed_r078_brostkorg_v1',
+    title: 'Muskuloskeletal bröstkorgssmärta med palpationsömhet (R07.8)',
+    label: 'R07.8',
+    tags: ['bröstsmärta', 'palpationsömhet', 'muskuloskeletal', 'primärvård'],
+    input: 'Fiktiv anteckning: 34-årig man med stickande vänstersidig bröstsmärta sedan 2 dagar efter tung styrketräning. Smärtan provoceras tydligt vid palpation över 4:e revbensbrosket och vid vridning av bålen. AT gott, ej kallsvettig, BT 124/76, HF 68, AF 14, normalt EKG.',
+    output: JSON.stringify({
+      primaryIcd10Se: 'R07.8',
+      diagnosisSv: 'Annan smärta i bröstkorg (muskuloskeletal bröstsmärta)',
+      differentialDiagnoses: ['Akut koronart syndrom (I21.9)', 'Pleurit / lungemboli (I26.9)'],
+      redFlags: ['Tillkommande andnöd eller utstrålande tryckkänsla vid ansträngning', 'Kallsvettighet eller synkope'],
+      reasoningSv: 'Distinkt palpationsömhet och rörelsekorrelerad smärta efter träning med normalt EKG och opåverkat AT talar för muskuloskeletal bröstsmärta (R07.8), inte hjärtinfarkt.',
+      triageLevel: 'PRIMÄRVÅRD',
+    }),
+    metadata: { clinicalGroup: 'Muskuloskeletalt / Bröstsmärta', setting: 'Primärvård' },
+    score: 1.0,
+    createdAt: '2026-12-14T15:30:00.000Z',
+  },
+  {
+    id: 'sv_clin_seed_i269_lungemboli',
+    sha256: 'sv_clin_seed_i269_lungemboli_v1',
+    title: 'Akut lungemboli med hypoxi trots rena lungor (I26.9)',
+    label: 'I26.9',
+    tags: ['lungemboli', 'dyspné', 'pox', 'af', 'postoperativ', 'trombos'],
+    input: 'Fiktiv anteckning: 49-årig kvinna med akut andfåddhet och pleuritisk bröstsmärta sedan 4 timmar, 12 dagar efter höftprotesoperation. AF 28/min, HF 116, POX 88% på rumsluft. Pulm: helt rena vesikulära andningsljud utan rassel eller ronki.',
+    output: JSON.stringify({
+      primaryIcd10Se: 'I26.9',
+      diagnosisSv: 'Lungemboli utan omnämnande av akut cor pulmonale',
+      differentialDiagnoses: ['Pneumoni (J18.9)', 'KOL-exacerbation (J44.1)', 'Pneumothorax (J93.9)'],
+      redFlags: ['Uttalad hypoxi POX 88% och takykardi', 'Risk för hemodynamisk kollaps / massiv emboli'],
+      reasoningSv: 'Akut dyspné och uttalad hypoxi (POX 88%) trots helt rena lungor efter nylig ortopedisk kirurgi är klassiskt för lungemboli (I26.9).',
+      triageLevel: 'AKUT',
+    }),
+    metadata: { clinicalGroup: 'Kärl / Akut', setting: 'Akutmottagning' },
+    score: 1.0,
+    createdAt: '2026-12-14T15:30:00.000Z',
+  },
+  {
+    id: 'sv_clin_seed_j441_kol',
+    sha256: 'sv_clin_seed_j441_kol_v1',
+    title: 'KOL med akut exacerbation & purulent sputum (J44.1)',
+    label: 'J44.1',
+    tags: ['kol', 'exacerbation', 'ronki', 'sputum', 'pox', 'luftvägar'],
+    input: 'Fiktiv anteckning: 73-årig kvinna med känd KOL sedan många år söker med ökad andnöd, pip i bröstet och rikligt gulgrönt sputum sedan 3 dagar. AF 24/min, HF 98, POX 89%. Pulm: kraftigt förlängt expirium med bilaterala ronki. CRP 54 mg/L.',
+    output: JSON.stringify({
+      primaryIcd10Se: 'J44.1',
+      diagnosisSv: 'Kronisk obstruktiv lungsjukdom (KOL) med akut exacerbation',
+      differentialDiagnoses: ['Pneumoni (J18.9)', 'Lungemboli (I26.9)', 'Hjärtsvikt (I50.9)'],
+      redFlags: ['Koldioxidretention (hyperkapni / slöhet vid syrgastillförsel)', 'Svår hypoxi POX <=88%'],
+      reasoningSv: 'Känd KOL med ökad purulent sputummängd, förlängt expirium och utbredda ronki talar för akut KOL-exacerbation (J44.1) snarare än rena lungors emboli.',
+      triageLevel: 'AKUT',
+    }),
+    metadata: { clinicalGroup: 'Lungmedicin / Akut', setting: 'Akutmottagning' },
+    score: 1.0,
+    createdAt: '2026-12-14T15:30:00.000Z',
+  },
+  {
+    id: 'sv_clin_seed_i639_stroke',
+    sha256: 'sv_clin_seed_i639_stroke_v1',
+    title: 'Akut ischemisk stroke med kvarstående bortfall (I63.9)',
+    label: 'I63.9',
+    tags: ['stroke', 'hjärninfarkt', 'pares', 'dysartri', 'akutneurologi'],
+    input: 'Fiktiv anteckning: 70-årig man som för 50 minuter sedan plötsligt fick bestående svaghet i vänster arm och sluddrigt tal. Symtomen kvarstår oförändrade vid ankomst. BT 176/94, P-Glukos 5,8 mmol/L, vänstersidig central facialispares.',
+    output: JSON.stringify({
+      primaryIcd10Se: 'I63.9',
+      diagnosisSv: 'Cerebral infarkt (akut ischemisk stroke), ospecificerad',
+      differentialDiagnoses: ['Intracerebral blödning (I61.9)', 'TIA (G45.9)', 'Hypoglykemi (E16.2)'],
+      redFlags: ['Trombolys-/trombektomifönster — kräver omedelbar DT hjärna', 'Utesluta hjärnblödning före trombolys'],
+      reasoningSv: 'Plötsligt insättande och kvarstående fokalneurologiska bortfall (armpares, dysartri) vid normalt P-Glukos handläggs som akut stroke (I63.9) med urakut DT hjärna.',
+      triageLevel: 'AKUT',
+    }),
+    metadata: { clinicalGroup: 'Akutneurologi', setting: 'Rädda hjärnan-larm' },
+    score: 1.0,
+    createdAt: '2026-12-14T15:30:00.000Z',
+  },
+  {
+    id: 'sv_clin_seed_g459_tia',
+    sha256: 'sv_clin_seed_g459_tia_v1',
+    title: 'Transitorisk ischemisk attack / helt övergående bortfall (G45.9)',
+    label: 'G45.9',
+    tags: ['tia', 'neurologi', 'övergående', 'afasi', 'pares'],
+    input: 'Fiktiv anteckning: 63-årig kvinna som hade övergående svårighet att hitta ord och fumlighet i höger hand under 15 minuter i förmiddags. När hon nu undersöks på mottagningen har alla symtom gått helt i regress och neurologstatus är 100 % normalt.',
+    output: JSON.stringify({
+      primaryIcd10Se: 'G45.9',
+      diagnosisSv: 'Transitorisk ischemisk attack (TIA), ospecificerad',
+      differentialDiagnoses: ['Cerebral infarkt (I63.9)', 'Migrän med aura (G43.1)', 'Fokalt epileptiskt anfall (G40.9)'],
+      redFlags: ['Hög tidig strokerisk (ABCD2) — kräver akut utredning samma dag', 'Återkommande bortfallssymtom'],
+      reasoningSv: 'Kortvarigt fokalneurologiskt bortfall (15 min) som nu helt klingat av med normalt status talar för TIA (G45.9) snarare än etablerad stroke (I63.9).',
+      triageLevel: 'AKUT',
+    }),
+    metadata: { clinicalGroup: 'Neurologi / Akut', setting: 'Akutmottagning' },
+    score: 1.0,
+    createdAt: '2026-12-14T15:30:00.000Z',
   },
 ] as const
 

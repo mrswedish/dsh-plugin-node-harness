@@ -235,6 +235,7 @@ export function NodeHarnessPage({
   const [fileMenuOpen, setFileMenuOpen] = useState(false)
   const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null)
   const [requestRenameId, setRequestRenameId] = useState<string | null>(null)
+  const [inspectorTabReq, setInspectorTabReq] = useState<{ readonly tab: 'trace' | 'help'; readonly seq: number }>({ tab: 'trace', seq: 0 })
   const [measuredDims, setMeasuredDims] = useState<Record<string, { readonly width: number; readonly height: number }>>({})
   const [pathPicker, setPathPicker] = useState<{
     readonly nodeId: string
@@ -285,6 +286,13 @@ export function NodeHarnessPage({
   const handleInspectNode = useCallback((nodeId: string): void => {
     selectNode(nodeId)
     setInspectorOpen(true)
+    setInspectorTabReq(prev => ({ tab: 'trace', seq: prev.seq + 1 }))
+  }, [selectNode])
+
+  const handleOpenNodeHelp = useCallback((nodeId: string): void => {
+    selectNode(nodeId)
+    setInspectorOpen(true)
+    setInspectorTabReq(prev => ({ tab: 'help', seq: prev.seq + 1 }))
   }, [selectNode])
 
   const flowNodes: CanvasNode[] = useMemo(() => {
@@ -340,6 +348,7 @@ export function NodeHarnessPage({
           onDuplicate: duplicateNode,
           onDelete: deleteNode,
           onInspect: handleInspectNode,
+          onOpenHelp: handleOpenNodeHelp,
         },
       }
     })
@@ -361,6 +370,7 @@ export function NodeHarnessPage({
     duplicateNode,
     deleteNode,
     handleInspectNode,
+    handleOpenNodeHelp,
   ])
 
   const flowEdges: Edge[] = useMemo(() => {
@@ -1103,6 +1113,16 @@ export function NodeHarnessPage({
                     type="button"
                     className={css.contextMenuItem}
                     onClick={() => {
+                      handleOpenNodeHelp(contextMenu.nodeId)
+                      setContextMenu(null)
+                    }}
+                  >
+                    {ui('nodeHelpButton')}
+                  </button>
+                  <button
+                    type="button"
+                    className={css.contextMenuItem}
+                    onClick={() => {
                       setRequestRenameId(contextMenu.nodeId)
                       setContextMenu(null)
                     }}
@@ -1190,8 +1210,12 @@ export function NodeHarnessPage({
         {inspectorOpen && (
           <TraceInspector
             t={ui}
+            lang={lang}
             workflow={workflow}
             selectedNode={selectedNode}
+            selectedNodeDef={selectedNode !== null ? defsByType.get(selectedNode.type) : undefined}
+            requestedTab={inspectorTabReq.tab}
+            requestedTabSeq={inspectorTabReq.seq}
             liveRun={state.liveRun}
             compareRun={state.compareRun}
             recentRuns={state.recentRuns}

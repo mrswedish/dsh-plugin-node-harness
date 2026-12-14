@@ -43,6 +43,7 @@ export interface CanvasNodeData extends Record<string, unknown> {
   readonly onDuplicate: (nodeId: string) => void
   readonly onDelete: (nodeId: string) => void
   readonly onInspect: (nodeId: string) => void
+  readonly onOpenHelp: (nodeId: string) => void
 }
 
 export type CanvasNode = Node<CanvasNodeData, 'workflowNode'>
@@ -158,7 +159,7 @@ function renderWidget(
   if (widget.type === 'boolean') {
     const checked = typeof value === 'boolean' ? value : Boolean(widget.defaultValue)
     return (
-      <label key={widget.key} className={`${css.widgetCheckboxRow} nodrag`}>
+      <label key={widget.key} className={`${css.widgetCheckboxRow} nodrag`} title={widget.description ?? widget.placeholder ?? widget.label}>
         <input
           type="checkbox"
           checked={checked}
@@ -175,7 +176,7 @@ function renderWidget(
     const strVal = typeof value === 'string' ? value : String(widget.defaultValue)
     return (
       <div key={widget.key} className={`${css.widgetField} nodrag`}>
-        <label className={css.widgetLabel}>{widget.label}</label>
+        <label className={css.widgetLabel} title={widget.description ?? widget.placeholder ?? widget.label}>{widget.label}</label>
         <select
           className={css.widgetSelect}
           value={strVal}
@@ -196,7 +197,7 @@ function renderWidget(
     const activeLabel = `${activeModel.provider}/${activeModel.model}`
     return (
       <div key={widget.key} className={`${css.widgetField} nodrag`}>
-        <label className={css.widgetLabel}>{widget.label}</label>
+        <label className={css.widgetLabel} title={widget.description ?? widget.placeholder ?? widget.label}>{widget.label}</label>
         <select
           className={css.widgetSelect}
           value={strVal}
@@ -321,7 +322,7 @@ function renderWidget(
   const strVal = typeof value === 'string' ? value : String(widget.defaultValue)
   return (
     <div key={widget.key} className={`${css.widgetField} nodrag`}>
-      <label className={css.widgetLabel}>{widget.label}</label>
+      <label className={css.widgetLabel} title={widget.description ?? widget.placeholder ?? widget.label}>{widget.label}</label>
       <input
         type="text"
         className={css.widgetInput}
@@ -357,6 +358,7 @@ export const WorkflowNodeCard = memo(function WorkflowNodeCard({ id, data, selec
     onDuplicate,
     onDelete,
     onInspect,
+    onOpenHelp,
   } = data
   const [advancedOpen, setAdvancedOpen] = useState(false)
   const [editingTitle, setEditingTitle] = useState(false)
@@ -416,6 +418,20 @@ export const WorkflowNodeCard = memo(function WorkflowNodeCard({ id, data, selec
             >
               {statusLabel(status, durationMs, liveStream, lang)}
             </span>
+            <button
+              type="button"
+              className={`${css.nodeMiniButton} nodrag nopan`}
+              title={translateUi(lang, 'nodeHelpButton')}
+              aria-label={translateUi(lang, 'nodeHelpButton')}
+              onPointerDown={(event) => { event.stopPropagation() }}
+              onMouseDown={(event) => { event.stopPropagation() }}
+              onClick={(event) => {
+                event.stopPropagation()
+                onOpenHelp(id)
+              }}
+            >
+              ?
+            </button>
             <button
               type="button"
               className={`${css.nodeMiniButton} nodrag nopan`}

@@ -13,7 +13,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { formatClinicalScenariosCsv, SV_CLINICAL_SCENARIOS } from '../src/clinical-scenarios.ts'
 import { WorkflowEngine, type WorkflowRunHooks } from '../src/engine.ts'
-import { formatIcd10SeSubsetJson, ICD10_SE_SUBSET, lookupIcd10Se } from '../src/icd10-se.ts'
+import { formatIcd10SeSubsetJson, ICD10_SE_SUBSET, lookupIcd10Se, parseIcd10SeTabular } from '../src/icd10-se.ts'
 import { MEDGEMMA2_SV_HARNESS, MEDGEMMA2_VS_GEMMA4_AB } from '../src/presets.ts'
 import { createDefaultNodeRegistry } from '../src/registry.ts'
 import { SV_CLINICAL_DEV_CASES, SV_CLINICAL_SEED_EXAMPLES } from '../src/seed-data.ts'
@@ -192,10 +192,30 @@ describe('Swedish Clinical Diagnosis Testbed (MedGemma 2 vs. Gemma 4)', () => {
     }
   })
 
-  it('provides ~80+ ICD-10-SE codes and resolves US ICD-10-CM drift with Swedish sibling candidates', () => {
-    expect(ICD10_SE_SUBSET.length).toBeGreaterThanOrEqual(80)
+  it('provides ~145+ ICD-10-SE codes, parses Socialstyrelsen TSV/CSV tables, and resolves US ICD-10-CM drift', () => {
+    expect(ICD10_SE_SUBSET.length).toBeGreaterThanOrEqual(145)
+    expect(SV_CLINICAL_SEED_EXAMPLES.length).toBe(12)
     const parsedSubset = JSON.parse(formatIcd10SeSubsetJson()) as { entries: unknown[] }
     expect(parsedSubset.entries.length).toBe(ICD10_SE_SUBSET.length)
+
+    // Verify full-scale Socialstyrelsen tabular TSV / semicolon-CSV loading + indexed lookup
+    const tsvSample = [
+      'Kod\tKodtext\tKapitel\tKategori',
+      'F41.0\tPaniksyndrom [episodisk paroxysmal ångest]\tV\tF41',
+      'I21.9\tAkut hjärtinfarkt, ospecificerad\tIX\tI21',
+    ].join('\n')
+    const parsedTsv = parseIcd10SeTabular(tsvSample)
+    expect(parsedTsv).toHaveLength(2)
+    expect(lookupIcd10Se('f41.0', parsedTsv).entry?.nameSv).toContain('Paniksyndrom')
+
+    const semiCsvSample = [
+      'Kod;Benämning;Kapitel',
+      '"M54.5";"Lumbago (ländryggssmärta)";"XIII"',
+      '"J45.9";"Astma, ospecificerad";"X"',
+    ].join('\n')
+    const parsedCsv = parseIcd10SeTabular(semiCsvSample)
+    expect(parsedCsv).toHaveLength(2)
+    expect(lookupIcd10Se('M54.5', parsedCsv).valid).toBe(true)
 
     const validPneumonia = lookupIcd10Se('j18.9')
     expect(validPneumonia.valid).toBe(true)
